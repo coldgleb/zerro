@@ -16,6 +16,16 @@
 | Restore           | Undoable change that reconciles the replica with a backup or retained history point.                                                                                                       |
 | Foreign backup    | Backup belonging to another root user. Restore maps it into the signed-in root and remaps entity identities.                                                                               |
 
+## Bonuses
+
+| Term           | Meaning                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| Bonus program  | Bank loyalty rules: payment cards, bonus account, categories, exceptions and rounding.                 |
+| Terms          | Rates and limits of one calendar month. A purchase without a rate is reported, never counted as zero.  |
+| Accrual        | Income on the bonus account that Zerro creates for a purchase. The calculation itself is never stored. |
+| Manual program | Store loyalty rules: purchases at named places from any account, with every bonus entered by a person. |
+| Bonus entry    | Stored link between purchases and their accrual, with an optional manual amount.                       |
+
 ## Navigation and layout
 
 | Term              | Meaning                                                                                                                                        |

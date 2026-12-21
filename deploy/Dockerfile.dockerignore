@@ -1,0 +1,7 @@
+.cache
+.git
+.scratch
+dist
+node_modules
+private
+storybook-static

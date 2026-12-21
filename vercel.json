@@ -2,7 +2,7 @@
   "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/:page(login|accounts|budget|transactions|stats|review|token|donation)",
+      "source": "/:page(login|accounts|bonuses|budget|transactions|stats|review|token|donation)",
       "destination": "/"
     }
   ],

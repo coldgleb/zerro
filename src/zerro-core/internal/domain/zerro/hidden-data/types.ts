@@ -7,11 +7,16 @@ export enum HiddenDataType {
   EnvelopeMeta = 'EnvelopeMeta',
   UserSettings = 'UserSettings',
   TagOrder = 'tagOrder',
+  BonusProgram = 'bonusProgram',
+  BonusTerms = 'bonusTerms',
+  BonusEntries = 'bonusEntries',
 }
 
 export type THiddenDataComment<TPayload = unknown> = {
   type: HiddenDataType
   month?: string
+  /** Distinguishes several documents of one type, such as bonus programs. */
+  key?: string
   payload: TPayload
 }
 
@@ -25,6 +30,9 @@ export const hiddenDataSummaryKeys = {
   [HiddenDataType.UserSettings]: 'user-settings',
   [HiddenDataType.LinkedAccounts]: 'linked-accounts',
   [HiddenDataType.LinkedDebtors]: 'linked-debtors',
+  [HiddenDataType.BonusProgram]: 'bonus-program',
+  [HiddenDataType.BonusTerms]: 'bonus-terms',
+  [HiddenDataType.BonusEntries]: 'bonus-entries',
 } as const satisfies Record<HiddenDataType, string>
 
 export type THiddenDataSummaryKey =

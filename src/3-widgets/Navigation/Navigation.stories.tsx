@@ -81,11 +81,11 @@ export const DesktopRail: Story = {
   play: async ({ canvasElement }) => {
     const nav = within(canvasElement).getByRole('navigation')
     checkNavigationGeometry(nav, true)
-    const budget = within(nav).getByRole('link', { name: 'Budget' })
-    budget.focus()
+    const bonuses = within(nav).getByRole('link', { name: 'Bonuses' })
+    bonuses.focus()
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(budget).toHaveAttribute('aria-current', 'page'))
-    checkFocusOutline(budget)
+    await waitFor(() => expect(bonuses).toHaveAttribute('aria-current', 'page'))
+    checkFocusOutline(bonuses)
     checkNavigationGeometry(nav, true)
   },
 }
@@ -108,7 +108,7 @@ export const MobileBottomNavigation: Story = {
       within(nav)
         .getAllByRole('link')
         .map(link => link.getAttribute('href'))
-    ).toEqual(['/transactions', '/budget', '/accounts', '/stats'])
+    ).toEqual(['/transactions', '/bonuses', '/accounts', '/stats'])
     const primary = getComputedStyle(canvas.getByTestId('primary')).color
     const secondary = getComputedStyle(canvas.getByTestId('secondary')).color
     const checkColors = () => {

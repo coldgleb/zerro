@@ -41,6 +41,10 @@ export const commandVerbs = [
   'reminder-set',
   'reminder-deleted',
   'data-restored',
+  'bonuses-accrued',
+  'bonus-edited',
+  'bonus-rules-changed',
+  'bonus-rules-imported',
 ] as const
 
 export type TCommandVerb = (typeof commandVerbs)[number]

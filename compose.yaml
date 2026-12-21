@@ -1,0 +1,29 @@
+name: zerro
+
+services:
+  zerro:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    image: zerro-bonuses
+    container_name: zerro
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /config
+      - /data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ['CMD', 'wget', '-qO/dev/null', 'http://127.0.0.1:8080/']
+      interval: 1m
+      timeout: 5s
+      retries: 3
+    networks:
+      - caddy_proxy
+
+networks:
+  caddy_proxy:
+    external: true

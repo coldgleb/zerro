@@ -45,6 +45,7 @@ import { GlobalWidgets } from './GlobalWidgets'
 const About = lazy(() => import('@/2-pages/About'))
 const Donation = lazy(() => import('@/2-pages/Donation'))
 const Token = lazy(() => import('@/2-pages/Token'))
+const Bonuses = lazy(() => import('@/2-pages/Bonuses'))
 const Stats = lazy(() => import('@/2-pages/Stats'))
 const Review = lazy(() => import('@/2-pages/Review'))
 
@@ -55,6 +56,11 @@ const signedInPages = {
   '/transactions': <Transactions />,
   '/accounts': <AccountsPage />,
   '/budget': <Budgets />,
+  '/bonuses': (
+    <CanvasRoute>
+      <Bonuses />
+    </CanvasRoute>
+  ),
   '/review': (
     <CanvasRoute>
       <Review />

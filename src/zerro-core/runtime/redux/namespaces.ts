@@ -1,6 +1,7 @@
 export * as accounts from './accounts'
 export * as activity from './activity'
 export * as balances from './balances'
+export * as bonuses from './bonuses'
 export * as budgets from './budgets'
 export * as currency from './currency'
 export * as debtors from './debtors'

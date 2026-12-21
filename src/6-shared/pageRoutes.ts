@@ -58,6 +58,7 @@ const appPaths = [
   '/',
   '/login',
   '/accounts',
+  '/bonuses',
   '/budget',
   '/transactions',
   '/stats',

@@ -1,5 +1,7 @@
 export const clientId = import.meta.env.REACT_APP_CLIENT_ID as string
 export const clientSecret = import.meta.env.REACT_APP_CLIENT_SECRET as string
+/** OAuth works only for a site registered in Zenmoney. */
+export const hasOAuth = !!clientId && !clientId.startsWith('<')
 export const redirectUri = import.meta.env.REACT_APP_REDIRECT_URI as string
 
 export const sentryDSN = import.meta.env.REACT_APP_SENTRY_DSN as string

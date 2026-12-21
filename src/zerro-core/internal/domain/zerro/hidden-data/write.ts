@@ -9,6 +9,7 @@ import {
 } from '../../zenmoney/entities/reminders'
 import { compileEnsureZerroDataAccount } from '../accounts'
 import {
+  getKeyedHiddenDataReminders,
   getMonthlyHiddenDataReminders,
   getSimpleHiddenDataReminder,
 } from './read'
@@ -85,6 +86,32 @@ export function compileResetMonthlyHiddenData(
   const reminder = getMonthlyHiddenDataReminders(data.reminder, type)[month]
   if (!reminder) return {}
   return compileDeleteReminder(data.reminder, reminder.id)
+}
+
+export function compileSetKeyedHiddenData<TPayload>(
+  data: TDataStore,
+  type: HiddenDataType,
+  payload: TPayload,
+  key: string,
+  ctx: TCoreContext
+): TIntentPatch {
+  const {
+    patch: accountPatch,
+    receipt: { accountId },
+  } = compileEnsureZerroDataAccount(data, ctx)
+  const reminder = getKeyedHiddenDataReminders(data.reminder, type)[key]
+  return mergePatches(
+    accountPatch,
+    compileSetHiddenDataReminder(
+      data,
+      {
+        id: reminder?.id,
+        accountId,
+        comment: stringifyHiddenDataComment({ type, key, payload }),
+      },
+      ctx
+    )
+  )
 }
 
 function compileSetHiddenDataReminder(

@@ -1,14 +1,27 @@
 import type { TCompiled, TCoreContext } from '../../../../types'
 import type { TDataStore } from '../../zenmoney/model/store'
+import type { TISOMonth } from '../../zenmoney/primitives'
 import { getZerroDataAccountId } from '../accounts/read'
 import {
   HiddenDataType,
+  getKeyedHiddenDataReminders,
   getMonthlyHiddenDataReminders,
   getSimpleHiddenDataReminder,
 } from '../hidden-data'
 import { parseZerroOperation, type TZerroIntent } from './types'
 
-export function documentFor(intent: TZerroIntent) {
+type TDocument = { type: HiddenDataType; month?: TISOMonth; key?: string }
+
+export function documentFor(intent: TZerroIntent): TDocument {
+  switch (intent.type) {
+    case 'bonuses.patchProgram':
+    case 'bonuses.removeProgram':
+      return { type: HiddenDataType.BonusProgram, key: intent.programId }
+    case 'bonuses.patchTerms':
+      return { type: HiddenDataType.BonusTerms, month: intent.month }
+    case 'bonuses.patchEntries':
+      return { type: HiddenDataType.BonusEntries, month: intent.month }
+  }
   const type =
     intent.type === 'budgets.set'
       ? HiddenDataType.Budgets
@@ -22,7 +35,9 @@ export function documentFor(intent: TZerroIntent) {
   return { type, month: 'month' in intent ? intent.month : undefined }
 }
 export function findDocument(data: TDataStore, intent: TZerroIntent) {
-  const { type, month } = documentFor(intent)
+  const { type, month, key } = documentFor(intent)
+  if (key !== undefined)
+    return getKeyedHiddenDataReminders(data.reminder, type)[key]
   return month
     ? getMonthlyHiddenDataReminders(data.reminder, type)[month]
     : getSimpleHiddenDataReminder(data.reminder, type)
@@ -38,7 +53,7 @@ export function prepareZerro(
   return {
     operations: intents.map(intent => {
       const doc = documentFor(intent)
-      const key = `${doc.type}:${doc.month ?? ''}`
+      const key = `${doc.type}:${doc.month ?? doc.key ?? ''}`
       const reminderId =
         ids.get(key) ?? findDocument(data, intent)?.id ?? ctx.uuid()
       ids.set(key, reminderId)

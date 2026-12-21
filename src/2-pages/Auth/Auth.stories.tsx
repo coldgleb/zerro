@@ -137,7 +137,7 @@ export const BackgroundGestures: Story = {
       fireEvent.pointerDown(targets[i % targets.length], press)
     await expect(art).toHaveAttribute('data-currency-state', 'flowing')
     fireEvent.pointerDown(
-      ui.getByRole('button', { name: i18n.t('btnLogin') }),
+      ui.getByRole('button', { name: i18n.t('btnDemoMode') }),
       press
     )
     await waitFor(() => expect(art.dataset.currencyState).not.toBe('flowing'))

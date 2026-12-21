@@ -39,6 +39,7 @@ function openPage(path: string, signedIn = true) {
 it.each([
   [null, '/transactions', 'Transactions'],
   ['/budget', '/budget', 'Budgets'],
+  ['/bonuses', '/bonuses', 'Bonuses'],
   ['/unknown', '/transactions', 'Transactions'],
 ])('launches the PWA with saved start page %s', async (saved, path, title) => {
   if (saved !== null) safeLocalStorage.setItem('startPage', saved)

@@ -13,6 +13,9 @@ import { toast } from '@/6-shared/ui/kit/Toast'
 import { useAppDispatch } from '@/store'
 import { loadBackup, loadDemoData, logIn } from '@/4-features/authorization'
 
+import { cn } from '@/6-shared/ui/shadcn/utils'
+import { hasOAuth } from '@/6-shared/config'
+import { TokenLogin } from './TokenLogin'
 import { CurrencyBackground } from './CurrencyBackground/CurrencyBackground'
 import './Auth.css'
 
@@ -103,17 +106,26 @@ export default function Auth() {
             {t('authHeading')}
           </h1>
 
+          <div className="auth-reveal mt-14 w-full" style={reveal(2000)}>
+            <TokenLogin endpoint={russian ? 'ru' : 'app'} />
+          </div>
           <div
-            className="auth-reveal mt-14 flex flex-wrap items-center gap-3"
+            className={cn(
+              'auth-reveal mt-6 flex flex-wrap items-center gap-3',
+              // Align the text of a borderless first button.
+              !hasOAuth && '-ml-6'
+            )}
             style={reveal(2000)}
           >
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={() => dispatch(logIn(russian ? 'ru' : 'app'))}
-            >
-              {t('btnLogin')}
-            </Button>
+            {hasOAuth && (
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => dispatch(logIn(russian ? 'ru' : 'app'))}
+              >
+                {t('btnLogin')}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="lg"

@@ -3,9 +3,11 @@ import type {
   TIntentPatch,
 } from '../../domain/zenmoney/model/store'
 import { compileSetTagBudget } from '../../domain/zenmoney/entities/budgets'
+import { compileDeleteReminder } from '../../domain/zenmoney/entities/reminders'
 import { envId, EnvType } from '../../domain/zerro/envelope-id'
 import { getZerroDataAccountId } from '../../domain/zerro/accounts/read'
 import {
+  compileSetKeyedHiddenData,
   compileSetMonthlyHiddenData,
   compileSetSimpleHiddenData,
   compileResetMonthlyHiddenData,
@@ -23,7 +25,7 @@ export function materializeZerro(
   operation: TZerroOperation,
   issuedAt: number
 ): TIntentPatch {
-  const { type, month } = documentFor(operation)
+  const { type, month, key } = documentFor(operation)
   const reminder = findDocument(data, operation)
   const previous = reminder ? parseHiddenDataComment(reminder.comment) : null
   const payload = { ...((previous?.payload ?? {}) as Record<string, unknown>) }
@@ -110,6 +112,26 @@ export function materializeZerro(
         rates: { ...rates, [quoteCode]: quoteRate, [code]: rate },
       })
     }
+    case 'bonuses.patchProgram': {
+      const { categories, exceptions } = operation
+      return write({
+        ...patchFields(payload, operation),
+        categories: patchRecord(payload.categories, categories),
+        exceptions: patchRecord(payload.exceptions, exceptions),
+      })
+    }
+    case 'bonuses.removeProgram':
+      return reminder ? compileDeleteReminder(data.reminder, reminder.id) : {}
+    case 'bonuses.patchTerms': {
+      const { rates, limits } = operation
+      return write({
+        ...payload,
+        rates: patchRecord(payload.rates, rates),
+        limits: patchRecord(payload.limits, limits),
+      })
+    }
+    case 'bonuses.patchEntries':
+      return write(patchRecord(payload, operation.entries))
     case 'fxRates.reset':
       return compileResetMonthlyHiddenData(data, type, month!)
   }
@@ -122,9 +144,12 @@ export function materializeZerro(
       throw new Error('Reserved reminder ID is occupied')
     if (!dataAccount && data.account[operation.storage.accountId])
       throw new Error('Reserved account ID is occupied')
-    const patch = month
-      ? compileSetMonthlyHiddenData(data, type, value, month, ctx)
-      : compileSetSimpleHiddenData(data, type, value, ctx)
+    const patch =
+      key !== undefined
+        ? compileSetKeyedHiddenData(data, type, value, key, ctx)
+        : month
+          ? compileSetMonthlyHiddenData(data, type, value, month, ctx)
+          : compileSetSimpleHiddenData(data, type, value, ctx)
     if (previous && patch.reminder)
       patch.reminder = patch.reminder.map(row => ({
         id: row.id,
@@ -132,6 +157,18 @@ export function materializeZerro(
       }))
     return patch
   }
+}
+/** A null value removes its entry. */
+function patchRecord(
+  current: unknown,
+  patch: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  const value = { ...(current as Record<string, unknown> | undefined) }
+  for (const [id, item] of Object.entries(patch ?? {})) {
+    if (item === null) delete value[id]
+    else value[id] = item
+  }
+  return value
 }
 function patchFields(
   current: unknown,

@@ -1,7 +1,7 @@
 import type { EndpointPreference } from '@/6-shared/api/zenmoney'
 import type { AppThunk } from '@/store'
 import { tokenStorage } from '@/6-shared/api/tokenStorage'
-import { zenmoney } from '@/6-shared/api/zenmoney'
+import { DiffRequestError, zenmoney } from '@/6-shared/api/zenmoney'
 import { setToken } from '@/store/token'
 import { applyServerPatch, resetData } from '@/store/data'
 import { resetViews } from '@/store/view'
@@ -27,7 +27,36 @@ export const logIn =
     // Open the popup in the click handler, before any asynchronous storage work.
     const token = await zenmoney.authorize(endpoint)
     if (!token) return
+    await dispatch(startSession(endpoint, token))
+  }
 
+export type TTokenLoginResult = 'ok' | 'rejected' | 'unavailable'
+
+/** Sign in with a personal token. The current data survives a rejected one. */
+export const logInWithToken =
+  (
+    endpoint: EndpointPreference,
+    token: string
+  ): AppThunk<Promise<TTokenLoginResult>> =>
+  async dispatch => {
+    try {
+      // A present timestamp returns only fresh changes, so the check is light.
+      await zenmoney.fetchDiff(token, endpoint, {
+        serverTimestamp: Math.floor(Date.now() / 1000),
+      })
+    } catch (error) {
+      const rejected =
+        error instanceof DiffRequestError &&
+        (error.status === 401 || error.status === 403)
+      return rejected ? 'rejected' : 'unavailable'
+    }
+    await dispatch(startSession(endpoint, token))
+    return 'ok'
+  }
+
+const startSession =
+  (endpoint: EndpointPreference, token: string): AppThunk<Promise<void>> =>
+  async dispatch => {
     // Reset the previous replica only after authorization succeeds, and finish
     // persistence cleanup before installing the new session.
     await dispatch(logOut())

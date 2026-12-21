@@ -21,6 +21,7 @@ import {
 import {
   buildActivity,
   buildActivityRoutingContext,
+  buildBonusPlan,
   buildBudgets,
   buildCurrentFunds,
   buildCurrentFxRates,
@@ -35,6 +36,9 @@ import {
   buildMonthTotals,
   buildRawActivity,
   buildSortedActivity,
+  getBonusEntries,
+  getBonusPrograms,
+  getBonusTerms,
   getEnvBudgets,
   getEnvelopeMeta,
   getKeepingEnvelopes,
@@ -96,6 +100,20 @@ export function createProjectionGraph(ctx: TCoreContext) {
   const envBudgets = node(d => [d.reminder], getEnvBudgets)
   const rawGoals = node(d => [d.reminder], getRawGoals)
   const storedFxRates = node(d => [d.reminder], getStoredFxRates)
+  const bonusPrograms = node(d => [d.reminder], getBonusPrograms)
+  const bonusTerms = node(d => [d.reminder], getBonusTerms)
+  const bonusEntries = node(d => [d.reminder], getBonusEntries)
+  const bonusPlan = nodeObj(
+    d => ({
+      accounts: d.account,
+      transactions: d.transaction,
+      merchants: d.merchant,
+      programs: bonusPrograms(d),
+      terms: bonusTerms(d),
+      entries: bonusEntries(d),
+    }),
+    buildBonusPlan
+  )
   const tagBudgets: TNode<TDataStore['budget']> = d => d.budget
   const savingAccounts = node(d => [d.account], getZerroSavingAccounts)
   // Result equality matters here: this list is rebuilt from the whole account
@@ -329,6 +347,10 @@ export function createProjectionGraph(ctx: TCoreContext) {
     envBudgets,
     rawGoals,
     storedFxRates,
+    bonusPrograms,
+    bonusTerms,
+    bonusEntries,
+    bonusPlan,
     tagBudgets,
     savingAccounts,
     inBudgetAccountIds,

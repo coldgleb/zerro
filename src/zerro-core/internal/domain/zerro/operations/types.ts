@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { isISOMonth } from '../../foundation/date'
 import type { TISOMonth } from '../../zenmoney/primitives'
 import type { TEnvelopeId } from '../envelope-id'
+import { bonusIntentSchemas } from '../bonuses/types'
 
 const month = z.custom<TISOMonth>(isISOMonth)
 const envelopeId = z.custom<TEnvelopeId>(
@@ -88,6 +89,7 @@ export const zerroIntentSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('fxRates.reset'), month }).strict(),
+  ...bonusIntentSchemas,
 ])
 export type TZerroIntent = z.infer<typeof zerroIntentSchema>
 export type TZerroInput<T extends TZerroIntent['type']> = Omit<

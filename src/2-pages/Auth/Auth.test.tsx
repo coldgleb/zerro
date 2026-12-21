@@ -1,16 +1,26 @@
 import '@testing-library/jest-dom/vitest'
 import { configureStore } from '@reduxjs/toolkit'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { zenmoney } from '@/6-shared/api/zenmoney'
+import { DiffRequestError, zenmoney } from '@/6-shared/api/zenmoney'
+import { tokenStorage } from '@/6-shared/api/tokenStorage'
 import { i18n } from '@/6-shared/localization'
 import { TooltipProvider } from '@/6-shared/ui/kit/Tooltip'
 import { rootReducer } from '@/store/rootReducer'
 import Auth from './index'
 
+vi.mock('@/6-shared/config', async importActual => ({
+  ...(await importActual<object>()),
+  hasOAuth: true,
+}))
+// jsdom has no IndexedDB, and the first sync is covered elsewhere.
+vi.mock('@/4-features/localData', () => ({
+  clearLocalData: () => async () => {},
+}))
+vi.mock('@/4-features/sync', () => ({ refreshData: () => () => {} }))
 vi.mock('./CurrencyBackground/CurrencyBackground', () => ({
   CurrencyBackground: () => null,
 }))
@@ -40,9 +50,12 @@ afterEach(() => {
   localStorage.removeItem('language')
 })
 
-function renderLanding() {
+const renderLanding = () => renderAuth().user
+
+function renderAuth() {
+  const store = configureStore({ reducer: rootReducer })
   render(
-    <Provider store={configureStore({ reducer: rootReducer })}>
+    <Provider store={store}>
       <MemoryRouter>
         <TooltipProvider>
           <Auth />
@@ -50,7 +63,7 @@ function renderLanding() {
       </MemoryRouter>
     </Provider>
   )
-  return userEvent.setup()
+  return { user: userEvent.setup(), store }
 }
 
 it('signs in through the server for the currently selected language', async () => {
@@ -78,6 +91,34 @@ it('signs in through the server for the currently selected language', async () =
   )
   expect(zenmoney.authorize).toHaveBeenLastCalledWith('ru')
   expect(zenmoney.authorize).toHaveBeenCalledTimes(3)
+})
+
+it('checks a token before replacing the session', async () => {
+  const fetchDiff = vi
+    .spyOn(zenmoney, 'fetchDiff')
+    .mockRejectedValueOnce(new DiffRequestError('Denied', 401))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValue({ serverTimestamp: 1 })
+  const { user, store } = renderAuth()
+  const submit = screen.getByRole('button', { name: 'Войти' })
+  expect(submit).toBeDisabled()
+  await user.type(screen.getByLabelText('Токен Дзен-мани'), ' secret ')
+  await user.click(submit)
+  expect(
+    await screen.findByText('Дзен-мани не принял этот токен.')
+  ).toBeVisible()
+  await user.click(submit)
+  expect(
+    await screen.findByText(/Не удалось связаться с Дзен-мани/)
+  ).toBeVisible()
+  expect(store.getState().token).toBeNull()
+
+  await user.click(submit)
+  await waitFor(() => expect(store.getState().token).toBe('secret'))
+  expect(fetchDiff).toHaveBeenCalledWith('secret', 'ru', {
+    serverTimestamp: expect.any(Number),
+  })
+  tokenStorage.clear()
 })
 
 it('offers the opposite theme and toggles the shared theme manager', async () => {

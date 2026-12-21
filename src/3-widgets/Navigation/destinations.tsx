@@ -2,7 +2,9 @@ import { useAboutPath } from '@/6-shared/localization/useAboutPath'
 import type { ComponentType } from 'react'
 import type { TIconProps } from '@/6-shared/ui/lucide/createIcon'
 import { useTranslation } from 'react-i18next'
+import { showBudget } from '@/6-shared/localFlag'
 import {
+  BonusIcon,
   BudgetIcon,
   AccountBalanceWalletIcon,
   BarChartIcon,
@@ -24,10 +26,17 @@ export function useDestinations(props: {
   const { mobile, accountsPanelFits } = props
   const { t } = useTranslation('navigation')
   const aboutPath = useAboutPath()
+  const withBudget = showBudget.use()
   const destinations: TDestination[] = [
     { path: '/transactions', label: t('transactions'), icon: SyncAltIcon },
-    { path: '/budget', label: t('budget'), icon: BudgetIcon },
+    { path: '/bonuses', label: t('bonuses'), icon: BonusIcon },
   ]
+  if (withBudget)
+    destinations.push({
+      path: '/budget',
+      label: t('budget'),
+      icon: BudgetIcon,
+    })
   if (!accountsPanelFits)
     destinations.push({
       path: '/accounts',

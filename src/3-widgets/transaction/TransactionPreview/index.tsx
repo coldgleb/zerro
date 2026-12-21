@@ -38,6 +38,7 @@ import { track } from '@/6-shared/analytics'
 import { useAppCommand, useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { SmartAmount } from '@/3-widgets/Amount'
+import { TransactionBonus } from '@/3-widgets/bonus/TransactionBonus'
 import { FieldContextMenu } from '@/3-widgets/FieldContextMenu'
 import type { MenuItem } from '@/6-shared/ui/kit/Menu'
 import { useEditAccount } from '../../account/accountEditScreen'
@@ -750,6 +751,7 @@ const TransactionEditor = ({
 
         {tr && (
           <>
+            <TransactionBonus id={tr.id} />
             <Receipt value={tr.qrCode} />
             <Map longitude={tr.longitude} latitude={tr.latitude} />
 

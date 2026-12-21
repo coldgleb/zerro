@@ -1,5 +1,6 @@
 /** Feature code imports semantic names from 6-shared/ui/Icons; choose the Lucide glyph here. */
 import {
+  BadgePercent,
   Archive,
   ArchiveRestore,
   ArrowDown,
@@ -162,6 +163,7 @@ export const PersonIcon = createIcon(User, 'PersonIcon')
 export const NotesIcon = createIcon(MessageSquare, 'NotesIcon')
 export const CalendarIcon = createIcon(Calendar, 'CalendarIcon')
 export const EmojiFlagsIcon = createIcon(Flag, 'EmojiFlagsIcon')
+export const BonusIcon = createIcon(BadgePercent, 'BonusIcon')
 export const BarChartIcon = createIcon(ChartNoAxesColumn, 'BarChartIcon')
 export const WhatshotIcon = createIcon(Rewind, 'WhatshotIcon')
 

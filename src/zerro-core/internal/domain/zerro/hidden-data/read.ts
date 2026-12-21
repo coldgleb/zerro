@@ -70,6 +70,35 @@ export function getMonthlyHiddenDataReminders(
   return result
 }
 
+export function getKeyedHiddenData<TPayload>(
+  reminders: ById<TReminder>,
+  type: HiddenDataType
+): Record<string, TPayload> {
+  return Object.fromEntries(
+    Object.entries(getKeyedHiddenDataReminders(reminders, type)).map(
+      ([key, reminder]) => [
+        key,
+        parseHiddenDataComment(reminder.comment)?.payload as TPayload,
+      ]
+    )
+  )
+}
+
+export function getKeyedHiddenDataReminders(
+  reminders: ById<TReminder>,
+  type: HiddenDataType
+): Record<string, TReminder> {
+  const result: Record<string, TReminder> = {}
+  Object.values(reminders).forEach(reminder => {
+    // Rules are long, so skip the JSON of other reminders.
+    if (!reminder.comment?.includes(`"${type}"`)) return
+    const parsed = parseHiddenDataComment(reminder.comment)
+    if (parsed?.type === type && typeof parsed.key === 'string')
+      result[parsed.key] = reminder
+  })
+  return result
+}
+
 function isHiddenDataComment(value: unknown): value is THiddenDataComment {
   if (!value || typeof value !== 'object') return false
   const record = value as Record<string, unknown>

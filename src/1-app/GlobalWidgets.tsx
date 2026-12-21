@@ -1,3 +1,4 @@
+import { AccrualCheck } from '@/4-features/bonuses/AccrualCheck'
 import { AccountEditDialog } from '@/3-widgets/account/AccountEditDialog'
 import { EnvelopeEditDialog } from '@/3-widgets/category/EnvelopeEditDialog/EnvelopeEditDialog'
 import { TransactionListDrawer } from '@/3-widgets/global/TransactionListDrawer'
@@ -18,6 +19,7 @@ export const GlobalWidgets = () => {
       <PersistenceWarningNotice />
       <SyncProgressDialog />
       <ZerroDataAccountNotice />
+      <AccrualCheck />
 
       <SettingsScreen />
       <AccountEditDialog />

@@ -12,7 +12,8 @@ import { Divider } from '@/6-shared/ui/kit/Divider'
 import { Collapse } from '@/6-shared/ui/kit/Collapse'
 import { useMobileLayout } from '@/6-shared/ui/layout/useMobileLayout'
 import { SwitchField } from '@/6-shared/ui/kit/Switch'
-import { getStartPage, setStartPage } from '@/6-shared/startPage'
+import { showBudget } from '@/6-shared/localFlag'
+import { getStartPage, nextStartPage, setStartPage } from '@/6-shared/startPage'
 import { Confirm } from '@/6-shared/ui/kit/Confirm'
 import { toast } from '@/6-shared/ui/kit/Toast'
 import { TextSwap } from '@/6-shared/ui/kit/TextSwap'
@@ -284,14 +285,21 @@ function SettingsAction(props: {
 function StartPageSetting() {
   const { t } = useTranslation('settings')
   const [page, setPage] = useState(getStartPage)
-  const value = t(page === '/budget' ? 'budgets' : 'navigation:transactions')
+  const withBudget = showBudget.use()
+  const value = t(
+    page === '/budget'
+      ? 'budgets'
+      : page === '/bonuses'
+        ? 'navigation:bonuses'
+        : 'navigation:transactions'
+  )
   return (
     <ListRowButton
       aria-label={`${t('startPage')}: ${value}`}
       start={<HomeIcon />}
       end={<TextSwap value={value} className="text-right" />}
       onClick={() => {
-        const next = page === '/transactions' ? '/budget' : '/transactions'
+        const next = nextStartPage(page, withBudget)
         setStartPage(next)
         setPage(next)
       }}
@@ -306,6 +314,7 @@ function BudgetSettings() {
   const titleId = useId()
   const dispatch = useAppDispatch()
   const { preferZmBudgets } = core.settings.use()
+  const withBudget = showBudget.use()
   return (
     <section aria-labelledby={titleId}>
       <h3
@@ -314,6 +323,12 @@ function BudgetSettings() {
       >
         {t('budgets')}
       </h3>
+      <SwitchField
+        className="px-4 [&>[role=switch]]:order-last [&>[role=switch]]:ml-auto [&>span:last-child]:flex-1"
+        label={t('showBudget')}
+        checked={withBudget}
+        onCheckedChange={showBudget.set}
+      />
       <SwitchField
         aria-label={t('useZmBudgets')}
         className="px-4 [&>[role=switch]]:order-last [&>[role=switch]]:ml-auto [&>span:last-child]:flex-1"

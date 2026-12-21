@@ -42,4 +42,8 @@ export const commandVerbLabelKeys = {
   'reminder-set': 'verb_reminderSet',
   'reminder-deleted': 'verb_reminderDeleted',
   'data-restored': 'verb_dataRestored',
+  'bonuses-accrued': 'verb_bonusesAccrued',
+  'bonus-edited': 'verb_bonusEdited',
+  'bonus-rules-changed': 'verb_bonusRulesChanged',
+  'bonus-rules-imported': 'verb_bonusRulesImported',
 } as const satisfies Record<TCommandVerb, string>

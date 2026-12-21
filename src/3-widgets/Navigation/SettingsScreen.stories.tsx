@@ -279,8 +279,15 @@ const checkStartPage: Story['play'] = async ({ canvasElement }) => {
       name: 'Home page: Transactions',
     })
     await userEvent.click(button)
+    await expect(button).toHaveAccessibleName('Home page: Bonuses')
+    expect(localStorage.getItem('startPage')).toBe('/bonuses')
+    const budget = controls.getByRole('switch', {
+      name: 'Show budget in the menu',
+    })
+    await userEvent.click(budget)
+    await userEvent.click(button)
     await expect(button).toHaveAccessibleName('Home page: Budgets')
-    expect(localStorage.getItem('startPage')).toBe('/budget')
+    await userEvent.click(budget)
     expect(within(canvasElement).getByLabelText('Route')).toHaveTextContent(
       '/transactions'
     )
@@ -296,6 +303,7 @@ const checkStartPage: Story['play'] = async ({ canvasElement }) => {
     await expect(restored).toHaveAccessibleName('Home page: Transactions')
     expect(localStorage.getItem('startPage')).toBe('/transactions')
   } finally {
+    safeLocalStorage.removeItem('showBudget')
     if (saved === null) safeLocalStorage.removeItem('startPage')
     else safeLocalStorage.setItem('startPage', saved)
   }

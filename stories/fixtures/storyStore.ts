@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit'
 import { addDays, subMonths } from 'date-fns'
-import { toISODate } from '@/6-shared/helpers/date'
+import { toISODate, toISOMonth } from '@/6-shared/helpers/date'
+import type { TDataStore, TISODate, TTransaction } from '@/6-shared/types'
 import { makeCoreNextDemoRootState } from '@/zerro-core/support/testing/demoState'
 import { createEmptyDataStore } from '@/zerro-core/replica'
 import { makeTestRootState } from '@/store/testing'
@@ -28,14 +29,118 @@ export type StoryScenario =
   | 'off-budget-transfers'
   | 'small-currency-amounts'
   | 'empty'
+  | 'bonuses'
   | 'recovery'
   | 'persistence-warning'
+
+/** Purchases of the current month cover every status of the Bonuses page. */
+function makeBonusData(current: TDataStore): TDataStore {
+  const month = toISOMonth(new Date())
+  const card = { incomeAccount: 'HSBC USD', outcomeAccount: 'HSBC USD' }
+  const money = { incomeInstrument: 1, outcomeInstrument: 1 }
+  const purchase = (id: string, patch: Partial<TTransaction>) =>
+    makeTransaction({
+      ...card,
+      ...money,
+      id,
+      date: `${month}-01` as TISODate,
+      payee: id,
+      ...patch,
+    })
+  const income = (id: string, amount: number) =>
+    purchase(id, {
+      income: amount,
+      incomeAccount: 'points',
+      outcomeAccount: 'points',
+    })
+  const document = (id: string, comment: object) =>
+    makeReminder({ id, comment: JSON.stringify(comment) })
+  const entry = (purchase: string, posting: string, amount: number) => ({
+    program: 'bank',
+    purchases: [purchase],
+    posting: { id: posting, account: 'points', amount, date: `${month}-01` },
+  })
+  const rounding = { base: 'bonus', mode: 'down', step: 1 }
+  const rows = [
+    purchase('Market', { outcome: 2000, mcc: 5411 }),
+    purchase('Cafe', { outcome: 900, mcc: 5812 }),
+    purchase('Books', { outcome: 700, mcc: 5942 }),
+    purchase('Kiosk', { outcome: 150 }),
+    purchase('Bakery', { outcome: 1200, mcc: 5411 }),
+    purchase('Taxi', { outcome: 500, mcc: 4121 }),
+    income('posted', 60),
+    income('edited', 9),
+  ]
+  return {
+    ...current,
+    account: {
+      ...current.account,
+      points: makeAccount({
+        id: 'points',
+        title: 'Bank points',
+        instrument: 1,
+      }),
+    },
+    transaction: Object.fromEntries(rows.map(row => [row.id, row])),
+    reminder: {
+      program: document('program', {
+        type: 'bonusProgram',
+        key: 'bank',
+        payload: {
+          name: 'Bank',
+          payout: 'points',
+          accounts: ['HSBC USD', 'Cash USD'],
+          unit: 'points',
+          unitRate: 1,
+          rounding,
+          categories: {
+            all: { name: 'Everything', mcc: [], merchants: [], base: true },
+            food: { name: 'Groceries', mcc: [[5411, 5411]], merchants: [] },
+            cafe: { name: 'Cafes', mcc: [[5812, 5814]], merchants: ['Diner'] },
+          },
+          exceptions: {
+            cash: { name: 'Cash', mcc: [[6010, 6011]], merchants: [] },
+          },
+        },
+      }),
+      terms: document('terms', {
+        type: 'bonusTerms',
+        month,
+        payload: {
+          rates: {
+            all: { program: 'bank', category: 'all', rate: 0.01 },
+            food: { program: 'bank', category: 'food', rate: 0.05 },
+            cafe: {
+              program: 'bank',
+              category: 'cafe',
+              account: 'HSBC USD',
+              rate: 0.1,
+            },
+          },
+          limits: {
+            cafe: { program: 'bank', category: 'cafe', amount: 50 },
+          },
+        },
+      }),
+      entries: document('entries', {
+        type: 'bonusEntries',
+        month,
+        payload: {
+          bakery: entry('Bakery', 'posted', 60),
+          taxi: entry('Taxi', 'edited', 5),
+        },
+      }),
+    },
+  }
+}
 
 export function makeStoryStore(scenario: StoryScenario = 'demo') {
   const demoState = makeCoreNextDemoRootState()
 
   const preloadedState = (() => {
     switch (scenario) {
+      case 'bonuses':
+        return makeCoreNextDemoRootState(makeBonusData(demoState.data.current))
       case 'debtor-navigation': {
         const current = demoState.data.current
         const loan = {
