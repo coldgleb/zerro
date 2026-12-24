@@ -2,13 +2,17 @@ import { useAppSelector } from '@/store'
 import type { RootState } from '@/store'
 import {
   compileAccrueBonuses,
+  compileAdoptIncome,
   compileEditBonus,
   compileImportRules,
+  compileRemovePromo,
   compileResolveBonus,
+  compileSavePromo,
   compileSetPurchaseMcc,
   type TBonusBundle,
   type TBonusEdit,
   type TBonusIntent,
+  type TBonusPromo,
 } from '../../internal/domain/zerro'
 import { prepareZerro } from '../../internal/domain/zerro/operations/prepare'
 import { executeReduxCommandWithStatus } from './executeCommand'
@@ -47,6 +51,25 @@ export const resolve = (itemId: string, decision: 'keep' | 'recalculate') =>
   executeReduxCommandWithStatus(
     (state, ctx) =>
       compileResolveBonus(readContext(state), itemId, decision, ctx),
+    { label: { verb: 'bonus-edited' } }
+  )
+
+/** Without an id it adds a new offer. */
+export const savePromo = (itemId: string | null, promo: TBonusPromo) =>
+  executeReduxCommandWithStatus(
+    (state, ctx) => compileSavePromo(readContext(state), itemId, promo, ctx),
+    { label: { verb: 'bonus-edited' } }
+  )
+
+export const adoptIncome = (transactionId: string) =>
+  executeReduxCommandWithStatus(
+    (state, ctx) => compileAdoptIncome(readContext(state), transactionId, ctx),
+    { label: { verb: 'bonus-edited' } }
+  )
+
+export const removePromo = (itemId: string) =>
+  executeReduxCommandWithStatus(
+    (state, ctx) => compileRemovePromo(readContext(state), itemId, ctx),
     { label: { verb: 'bonus-edited' } }
   )
 
@@ -105,6 +128,7 @@ export type {
   TBonusPlan,
   TBonusProgram,
   TBonusProgramSettings,
+  TBonusPromo,
   TBonusQuote,
   TBonusRate,
   TBonusRounding,

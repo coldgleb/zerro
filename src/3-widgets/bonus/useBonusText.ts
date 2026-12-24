@@ -16,6 +16,7 @@ export function useBonusText() {
   const programs = core.bonuses.usePrograms()
   return useCallback(
     (item: TExplained) => {
+      if (item.reason === 'promo') return t('reason_promo')
       if (item.override !== undefined) return t('manual')
       if (item.rate === undefined || !item.categoryId)
         return t(`reason_${item.reason}`)

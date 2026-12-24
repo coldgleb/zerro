@@ -10,6 +10,7 @@ import {
 import { core } from '@/zerro-core/redux'
 import type { TDraftMerchant, TNamedMerchant } from './draft'
 import { Favicon } from '@/6-shared/ui/kit/Favicon'
+import { MerchantGlyph } from '../../merchant/MerchantGlyph'
 import {
   initialMerchantSearch,
   merchantMatchPriority,
@@ -62,7 +63,13 @@ export function MerchantField(props: MerchantFieldProps) {
     mixedLabel ?? pending ?? (chosen && merchants[chosen]?.title) ?? payee ?? ''
   const unlinked = !mixedLabel && !merchant && !!payee
   const glyph = (id?: TMerchantId) =>
-    (id ? usage[id]?.regular : !debt) ? <PlaceIcon /> : <PersonIcon />
+    id ? (
+      <MerchantGlyph usage={usage[id]} />
+    ) : debt ? (
+      <PersonIcon />
+    ) : (
+      <PlaceIcon />
+    )
   const toOption = (option: (typeof all)[number]): SelectOption => ({
     value: merchantKey(option.id),
     label: option.title,

@@ -22,6 +22,7 @@ import {
   acceptClientPushChunk,
   appendClientCommand,
   applyServerPatch,
+  revertClientCommands,
 } from './slice'
 import {
   clearPersistedLocalData,
@@ -56,6 +57,16 @@ describe('replica persistence queue', () => {
       ])
     )
     expect(storageMock.saveOutbox).toHaveBeenCalledOnce()
+  })
+
+  it('saves the outbox left after reverting a command', async () => {
+    const state = replicaState()
+    const later = { ...entry, issuedAt: 20 }
+    state.data.outbox = [later]
+    middleware(state)(revertClientCommands([0]))
+    await vi.waitFor(() =>
+      expect(storageMock.saveOutbox).toHaveBeenCalledWith(7, [later])
+    )
   })
 
   it('keeps an outbox save queued before a canonical commit in its place', async () => {

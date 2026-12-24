@@ -74,7 +74,7 @@ function countRow(
 
 /** Hide Zerro's storage account from change counts. ID-only deletions cannot be classified by title.
  * An unreadable hidden payload falls back to a normal reminder. */
-function summaryKeyFor(
+export function summaryKeyFor(
   object: TDataEntityKey,
   fields: object
 ): TChangeSummaryKey | null {

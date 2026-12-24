@@ -2,7 +2,7 @@
 
 ## Replica model
 
-Redux owns the live browser replica. Core derives `current` by replaying the root user's Outbox over `base`, the last accepted Zenmoney state. A command is one undo step. Undo and redo move commands between stacks. Appending applies just the new command and clears redo. The journal and Outbox survive reload when persisted. Redo lasts one session. [Replica operations](../../internal/operations/replication/outbox.ts) · [Glossary](../../../../CONTEXT.md)
+Redux owns the live browser replica. Core derives `current` by replaying the root user's Outbox over `base`, the last accepted Zenmoney state. A command is one undo step. Undo and redo move commands between stacks. Any pending command can also be reverted on its own. Later commands that need it, such as an edit of a transaction it created, go with it. Later absolute values stay as they were written. [Revert planning](../../internal/operations/replication/outboxRevert.ts) Appending applies just the new command and clears redo. The journal and Outbox survive reload when persisted. Redo lasts one session. [Replica operations](../../internal/operations/replication/outbox.ts) · [Glossary](../../../../CONTEXT.md)
 
 ## Change pipeline
 

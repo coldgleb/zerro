@@ -70,6 +70,19 @@ function makeBonusData(current: TDataStore): TDataStore {
     purchase('Taxi', { outcome: 500, mcc: 4121 }),
     income('posted', 60),
     income('edited', 9),
+    income('Gift', 25),
+    purchase('Reward', {
+      outcome: 20,
+      incomeAccount: 'points',
+      outcomeAccount: 'points',
+      comment: 'Points spent',
+    }),
+    purchase('Cashout', {
+      income: 30,
+      outcome: 30,
+      outcomeAccount: 'points',
+      comment: 'Points moved',
+    }),
   ]
   return {
     ...current,
@@ -78,6 +91,7 @@ function makeBonusData(current: TDataStore): TDataStore {
       points: makeAccount({
         id: 'points',
         title: 'Bank points',
+        balance: 94,
         instrument: 1,
       }),
     },

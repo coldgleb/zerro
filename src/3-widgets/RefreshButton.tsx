@@ -14,6 +14,9 @@ import {
 } from '@/store/sync'
 import { useAppDispatch, useAppSelector } from '@/store'
 import { syncData } from '@/4-features/sync'
+import { useContextMenu } from '@/6-shared/hooks/useContextMenu'
+import { usePopup } from '@/6-shared/overlays'
+import { PendingChangesDialog } from './PendingChanges/PendingChangesDialog'
 
 type ButtonState = 'idle' | 'pending' | 'stopped' | 'success' | 'fail'
 type RefreshButtonProps = Pick<
@@ -32,6 +35,15 @@ const RefreshButton: FC<RefreshButtonProps> = props => {
     if (hasDetails) dispatch(syncDetailsOpened())
     else dispatch(syncData())
   }, [dispatch, hasDetails])
+  const changesPopup = usePopup()
+  // Right click or touch hold. A running push shows its own details instead.
+  const pressProps = useContextMenu({
+    onClick: handleClick,
+    onContextMenu: () => {
+      if (hasDetails) dispatch(syncDetailsOpened())
+      else changesPopup.setOpen(true)
+    },
+  })
   const lastResult = useAppSelector(selectLastSyncResult)
   const finishedAt = lastResult?.finishedAt || 0
 
@@ -83,7 +95,7 @@ const RefreshButton: FC<RefreshButtonProps> = props => {
   return (
     <SyncBadge count={changedNum}>
       <IconButton
-        onClick={handleClick}
+        {...pressProps}
         label={label}
         variant={changedNum > 0 ? 'primary' : 'ghost'}
         size="sm"
@@ -92,6 +104,7 @@ const RefreshButton: FC<RefreshButtonProps> = props => {
       >
         {components[state]}
       </IconButton>
+      <PendingChangesDialog popup={changesPopup} />
     </SyncBadge>
   )
 }

@@ -11,6 +11,7 @@ import {
   redoClientCommand,
   resetData,
   restoreOutboxPosition,
+  revertClientCommands,
   undoClientCommand,
 } from './slice'
 
@@ -238,6 +239,7 @@ function isOutboxMutation(action: unknown): boolean {
     editClientCommand.match(action) ||
     undoClientCommand.match(action) ||
     redoClientCommand.match(action) ||
-    restoreOutboxPosition.match(action)
+    restoreOutboxPosition.match(action) ||
+    revertClientCommands.match(action)
   )
 }

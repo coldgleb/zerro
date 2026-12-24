@@ -1,6 +1,5 @@
 import { TextFade } from '@/6-shared/ui/kit/TextFade'
 import { IconButton } from '@/6-shared/ui/kit/Button'
-import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Chip } from '@/6-shared/ui/kit/Chip'
 import {
@@ -9,9 +8,7 @@ import {
   ListRowHeader,
 } from '@/6-shared/ui/kit/ListRow'
 import { formatTimeAgo } from '@/6-shared/helpers/date'
-import { commandVerbLabelKeys } from '@/6-shared/localization/commandVerbs'
 import { ChevronDownIcon } from '@/6-shared/ui/Icons'
-import type { TCommand } from '@/zerro-core/replica'
 import { useAppDispatch } from '@/store'
 import {
   historyRowPoint,
@@ -21,6 +18,7 @@ import {
   type THistoryRow,
 } from '@/store/history'
 import { useChangeSummaryText } from './changeSummaryText'
+import { commandTitle } from './commandTitle'
 
 export function HistoryRowList({
   rows,
@@ -195,14 +193,6 @@ function RowText({
 
 function secondaryLine(time: string, summary: string): string {
   return summary ? `${time} · ${summary}` : time
-}
-
-/** Older or unreadable commands can have no label; render a generic title. */
-function commandTitle(command: TCommand, t: TFunction<'history'>): string {
-  const label = command.label
-  if (!label) return t('unnamedChange')
-  const verb = t(commandVerbLabelKeys[label.verb])
-  return label.args?.name ? `${verb} · ${label.args.name}` : verb
 }
 
 function rowKey(row: THistoryRow): string {

@@ -15,6 +15,7 @@ export {
   undoClientCommand,
   redoClientCommand,
   restoreOutboxPosition,
+  revertClientCommands,
   resetData,
   canReplaceTail,
 } from './slice'

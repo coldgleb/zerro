@@ -114,10 +114,16 @@ export type TBonusTerms = z.infer<typeof bonusTermsSchema>
 export const bonusEntrySchema = z
   .object({
     program: id,
-    purchases: z.array(id).min(1),
+    purchases: z.array(id),
     /** Replaces the calculated bonus. Zero means nothing is accrued. */
     override: amount.optional(),
     skipLimit: z.boolean().optional(),
+    /** Extra points from a bank offer, entered by a person. `override` holds
+     * the amount, and the purchase is optional. */
+    promo: z
+      .object({ date: day, name: z.string().min(1).optional() })
+      .strict()
+      .optional(),
     /** Accrual as last confirmed here, to notice edits made elsewhere. */
     posting: z
       .object({ id, account: id, amount, date: day })
@@ -125,6 +131,11 @@ export const bonusEntrySchema = z
       .optional(),
   })
   .strict()
+  .refine(
+    entry =>
+      entry.promo ? entry.override !== undefined : entry.purchases.length > 0,
+    'An entry needs a purchase or an offer amount'
+  )
 export type TBonusEntry = z.infer<typeof bonusEntrySchema>
 
 const month = z.custom<TISOMonth>(isISOMonth)

@@ -7,6 +7,7 @@ import { core } from '@/zerro-core/redux'
 import { BonusAmount } from './BonusAmount'
 import { useBonusText } from './useBonusText'
 import { useOpenBonus } from './BonusDialog'
+import { usePromoDialog } from './PromoDialog'
 
 type TBonusRowProps = {
   item: core.bonuses.TBonusItem
@@ -19,18 +20,22 @@ export function BonusRow({ item, hideTitle, start }: TBonusRowProps) {
   const { t } = useTranslation('bonuses')
   const programs = core.bonuses.usePrograms()
   const explain = useBonusText()
-  const open = useOpenBonus()
+  const openBonus = useOpenBonus()
+  const openPromo = usePromoDialog()
   const program = programs[item.programId]
   const attention = item.status === 'review' || item.status === 'blocked'
   const details = [
     ...(hideTitle ? [] : [formatDate(item.date, 'd MMM'), program?.name]),
     explain(item),
+    // The title of a row names the place, so the offer goes into details.
+    ...(item.promo?.name && (hideTitle || item.title) ? [item.promo.name] : []),
     ...(item.cut > 0 ? [t('cutByLimit')] : []),
   ]
+  const title = item.title || (item.promo ? item.promo.name || t('promo') : '')
   return (
     <ListRowButton
       start={start}
-      onClick={() => open(item.id)}
+      onClick={() => (item.promo ? openPromo({ item }) : openBonus(item.id))}
       description={details.filter(Boolean).join(' · ')}
       end={
         <span className="flex flex-col items-end">
@@ -51,7 +56,7 @@ export function BonusRow({ item, hideTitle, start }: TBonusRowProps) {
         </span>
       }
     >
-      {hideTitle ? program?.name : item.title || t('unknownPlace')}
+      {hideTitle ? program?.name : title || t('unknownPlace')}
     </ListRowButton>
   )
 }

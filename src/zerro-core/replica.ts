@@ -78,6 +78,16 @@ export {
   type TChangeSummaryKey,
 } from './internal/operations/replication/changeSummary'
 
+export {
+  listOutboxChanges,
+  type TEntityChange,
+} from './internal/operations/replication/commandChanges'
+
+export {
+  planOutboxRevert,
+  revertOutbox,
+} from './internal/operations/replication/outboxRevert'
+
 export { getSyncCursor } from './internal/operations/replication/cursor'
 
 export {

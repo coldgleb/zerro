@@ -12,6 +12,7 @@ import { getCommentMcc, hasMcc, isMcc } from './mcc'
 import type { TStoredBonusEntry } from './read'
 import type {
   TBonusCategory,
+  TBonusEntry,
   TBonusException,
   TBonusLimit,
   TBonusProgram,
@@ -28,6 +29,7 @@ export type TBonusReason =
   | 'noMcc'
   | 'noRates'
   | 'manual'
+  | 'promo'
 
 export type TBonusReview = 'edited' | 'deleted' | 'notEligible' | 'multiple'
 
@@ -78,6 +80,8 @@ export type TBonusItem = TBonusEvaluation & {
   status: TBonusStatus
   review?: TBonusReview
   entry?: TStoredBonusEntry
+  /** Set for points of an offer, which no purchase rule calculates. */
+  promo?: TBonusEntry['promo']
   /** The accrual itself, or the income offered for linking. */
   posting?: TTransaction
 }
@@ -88,11 +92,21 @@ export type TBonusLimitState = TBonusLimit & {
   remaining: number
 }
 
+/** Income on a bonus account that no bonus explains. */
+export type TUnmatchedIncome = {
+  transaction: TTransaction
+  programId: string
+  month: TISOMonth
+  /** In program units. */
+  amount: number
+}
+
 export type TBonusPlan = {
   items: TBonusItem[]
   byId: Record<string, TBonusItem>
   byTransaction: Record<TTransactionId, TBonusItem[]>
   limits: TBonusLimitState[]
+  unmatched: TUnmatchedIncome[]
 }
 
 export type TBonusPlanInput = {
@@ -213,7 +227,12 @@ function getPurchaseMcc(
 export function buildBonusPlan(input: TBonusPlanInput): TBonusPlan {
   const { transactions, programs, terms, entries } = input
   const items = collectPurchases(input)
-  attachEntries(items, entries, input)
+  attachEntries(
+    items,
+    entries.filter(entry => !entry.promo),
+    input
+  )
+  items.push(...collectPromos(input))
 
   items.sort(
     (a, b) =>
@@ -241,6 +260,7 @@ export function buildBonusPlan(input: TBonusPlanInput): TBonusPlan {
     byId: Object.fromEntries(items.map(item => [item.id, item])),
     byTransaction,
     limits,
+    unmatched: getUnmatchedIncome([...loose.values()].flat(), programs),
   }
 }
 
@@ -393,6 +413,45 @@ function attachEntries(
   }
 }
 
+/** Offers stay outside limits and the start date: a person entered each one. */
+function collectPromos(input: TBonusPlanInput): TBonusItem[] {
+  const { transactions, merchants, programs, entries } = input
+  return entries.flatMap((entry): TBonusItem[] => {
+    const { promo } = entry
+    const program = programs[entry.program]
+    if (!promo || !program || program.archived) return []
+    const purchase = entry.purchases
+      .map(id => transactions[id])
+      .find(tr => tr && !tr.deleted)
+    const merchant = purchase?.merchant
+      ? merchants[purchase.merchant]
+      : undefined
+    const date = promo.date as TISODate
+    return [
+      {
+        id: entry.id,
+        programId: entry.program,
+        account: purchase?.outcomeAccount ?? null,
+        transactionIds: entry.purchases,
+        date,
+        month: toISOMonth(date),
+        created: purchase?.created ?? 0,
+        merchantId: merchant?.id ?? null,
+        title: merchant?.title ?? purchase?.payee ?? '',
+        spent: 0,
+        reason: 'promo',
+        cut: 0,
+        override: entry.override,
+        skipLimit: true,
+        amount: entry.override,
+        status: 'none',
+        entry,
+        promo,
+      },
+    ]
+  })
+}
+
 /** Manual amounts use up a limit first. The rest go in purchase order. */
 function applyLimits(
   items: TBonusItem[],
@@ -466,6 +525,30 @@ function findLooseIncome(
     result.set(key, [...(result.get(key) ?? []), tr])
   }
   return result
+}
+
+function getUnmatchedIncome(
+  incomes: TTransaction[],
+  programs: Record<string, TBonusProgram>
+): TUnmatchedIncome[] {
+  const active = Object.entries(programs).filter(([, p]) => !p.archived)
+  return incomes
+    .flatMap(transaction => {
+      const found = active.find(
+        ([, { payout, start }]) =>
+          payout === transaction.incomeAccount &&
+          (!start || transaction.date >= start)
+      )
+      if (!found) return []
+      const [programId, { unitRate }] = found
+      return {
+        transaction,
+        programId,
+        month: toISOMonth(transaction.date),
+        amount: roundBonus(transaction.income / unitRate),
+      }
+    })
+    .sort((a, b) => b.transaction.date.localeCompare(a.transaction.date))
 }
 
 function resolveStatus(

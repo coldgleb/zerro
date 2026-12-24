@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next'
 import type { PopupController } from '@/6-shared/overlays'
 import { MultiSelect } from '@/6-shared/ui/kit/MultiSelect'
 import { Favicon } from '@/6-shared/ui/kit/Favicon'
-import { PersonIcon, PlaceIcon } from '@/6-shared/ui/Icons'
+import { PlaceIcon } from '@/6-shared/ui/Icons'
 import { core } from '@/zerro-core/redux'
+import { MerchantGlyph } from './MerchantGlyph'
 import { merchantMatchPriority, merchantSearchQueries } from './merchantSearch'
 
 const merchantKey = (id: string | null) =>
@@ -34,9 +35,7 @@ export function MerchantMultiSelect({
         start: (
           <Favicon
             domain={usage[merchant.id]?.website?.domain}
-            fallback={
-              usage[merchant.id]?.regular ? <PlaceIcon /> : <PersonIcon />
-            }
+            fallback={<MerchantGlyph usage={usage[merchant.id]} />}
           />
         ),
       })),

@@ -15,11 +15,12 @@ import MonthSelectPopover from '@/6-shared/ui/MonthSelectPopover'
 import { core } from '@/zerro-core/redux'
 import { AccrueTab } from './AccrueTab'
 import { MonthTab } from './MonthTab'
+import { PromoTab } from './PromoTab'
 import { QuoteTab } from './QuoteTab'
 import { RulesTab } from './RulesTab'
 import { needsAction } from './model'
 
-const tabs = ['month', 'accrue', 'card', 'rules'] as const
+const tabs = ['month', 'accrue', 'promo', 'card', 'rules'] as const
 type Tab = (typeof tabs)[number]
 
 export default function Bonuses() {
@@ -59,7 +60,7 @@ export default function Bonuses() {
               ))}
             </nav>
           )}
-          {(shown === 'month' || shown === 'rules') && (
+          {(shown === 'month' || shown === 'promo' || shown === 'rules') && (
             <MonthSwitch month={month} onChange={setMonth} />
           )}
         </header>
@@ -67,6 +68,7 @@ export default function Bonuses() {
           <MonthTab month={month} onOpenRules={() => setTab('rules')} />
         )}
         {shown === 'accrue' && <AccrueTab />}
+        {shown === 'promo' && <PromoTab month={month} />}
         {shown === 'card' && <QuoteTab />}
         {shown === 'rules' && <RulesTab month={month} onMonth={setMonth} />}
       </div>

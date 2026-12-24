@@ -15,11 +15,15 @@ import { applyPatch } from '../../zenmoney'
 import { prepareZerro } from '../operations/prepare'
 import {
   compileAccrueBonuses,
+  compileAdoptIncome,
   compileEditBonus,
+  compileRemovePromo,
   compileResolveBonus,
+  compileSavePromo,
   compileSetPurchaseMcc,
 } from './commands'
 import { quoteBonuses } from './plan'
+import { getBundleIntents, toBonusBundle } from './bundle'
 import type { TBonusIntent } from './types'
 
 const graph = createProjectionGraph({ now: () => 0, uuid: () => '' })
@@ -111,6 +115,21 @@ function makeLedger() {
       ledger.run(
         compileResolveBonus(ledger.context(), ledger.item().id, decision, ctx)
       ),
+    savePromo: (
+      id: string | null,
+      promo: Partial<Parameters<typeof compileSavePromo>[2]>
+    ) =>
+      ledger.run(
+        compileSavePromo(
+          ledger.context(),
+          id,
+          { programId: 'bank', amount: 300, date: '2026-12-20', ...promo },
+          ctx
+        )
+      ),
+    removePromo: () =>
+      ledger.run(compileRemovePromo(ledger.context(), ledger.promo().id, ctx)),
+    promo: () => graph.bonusPlan(ledger.data).items.find(item => item.promo)!,
     patch: (id: string, change: object) => {
       ledger.data = {
         ...ledger.data,
@@ -416,6 +435,193 @@ describe('manual programs', () => {
         { date: '2026-12-10', names: ['Пятёрочка'], spent: 100 }
       )
     ).toEqual([])
+  })
+})
+
+describe('offer points', () => {
+  const makeOffer = (
+    promo: Partial<Parameters<typeof compileSavePromo>[2]> = {}
+  ) => {
+    const ledger = makeLedger()
+    ledger.savePromo(null, promo)
+    return ledger
+  }
+
+  it('accrues points without a purchase', () => {
+    const ledger = makeOffer({ name: 'Подписка' })
+    expect(ledger.promo()).toMatchObject({
+      status: 'create',
+      amount: 300,
+      transactionIds: [],
+    })
+    ledger.accrue()
+    expect(ledger.income()).toContainEqual(
+      expect.objectContaining({
+        income: 300,
+        date: '2026-12-20',
+        payee: null,
+        comment: 'Подписка',
+      })
+    )
+    expect(ledger.promo().status).toBe('posted')
+  })
+
+  it('adds up with the usual bonus of a linked purchase', () => {
+    const ledger = makeOffer({ transactionId: 'food' })
+    ledger.savePromo(null, { transactionId: 'food', amount: 40 })
+    const { byTransaction } = ledger.context().plan
+    expect(byTransaction.food.map(item => item.amount).sort()).toEqual([
+      300, 40, 50,
+    ])
+    ledger.accrue()
+    expect(ledger.income().map(tr => tr.payee)).toEqual([
+      'Рынок',
+      'Рынок',
+      'Рынок',
+    ])
+  })
+
+  it('does not use up limits', () => {
+    const ledger = makeOffer({ transactionId: 'food' })
+    ledger.rules([
+      {
+        type: 'bonuses.patchTerms',
+        month,
+        limits: { all: { program: 'bank', amount: 60 } },
+      },
+    ])
+    expect(ledger.item()).toMatchObject({ amount: 50, cut: 0 })
+    expect(ledger.context().plan.limits[0].remaining).toBe(10)
+  })
+
+  it('stays when its purchase is deleted', () => {
+    const ledger = makeOffer({ transactionId: 'food' })
+    ledger.patch('food', { deleted: true })
+    expect(ledger.promo()).toMatchObject({ status: 'create', amount: 300 })
+  })
+
+  it('updates the same income after an edit, even in another month', () => {
+    const ledger = makeOffer()
+    ledger.accrue()
+    ledger.savePromo(ledger.promo().id, { amount: 350, date: '2027-01-05' })
+    expect(ledger.promo()).toMatchObject({
+      status: 'update',
+      month: '2027-01',
+    })
+    ledger.accrue()
+    expect(ledger.income()).toHaveLength(2)
+    expect(ledger.income()).toContainEqual(
+      expect.objectContaining({ income: 350, date: '2027-01-05' })
+    )
+    expect(ledger.promo().status).toBe('posted')
+  })
+
+  it('keeps an amount and date edited elsewhere', () => {
+    const ledger = makeOffer()
+    ledger.accrue()
+    const { id } = ledger.promo().posting!
+    ledger.patch(id, { income: 280, date: '2026-12-22' })
+    ledger.run(
+      compileResolveBonus(ledger.context(), ledger.promo().id, 'keep', {
+        now: () => 0,
+        uuid: () => '',
+      })
+    )
+    expect(ledger.promo()).toMatchObject({
+      status: 'posted',
+      amount: 280,
+      date: '2026-12-22',
+    })
+  })
+
+  it('is removed together with its income', () => {
+    const ledger = makeOffer()
+    ledger.accrue()
+    ledger.removePromo()
+    expect(ledger.promo()).toBeUndefined()
+    expect(ledger.income()).toMatchObject([{ income: 50 }])
+  })
+
+  it('leaves an income that was only offered for linking', () => {
+    const ledger = makeOffer({ date: '2026-12-10', amount: 300 })
+    ledger.accrue()
+    const { id } = ledger.promo().posting!
+    ledger.removePromo()
+    ledger.patch(id, { deleted: false })
+    ledger.savePromo(null, { date: '2026-12-10' })
+    expect(ledger.promo().status).toBe('link')
+    ledger.removePromo()
+    expect(ledger.data.transaction[id].deleted).toBe(false)
+  })
+
+  it('counts an unexplained income without adding another one', () => {
+    const ledger = makeLedger()
+    ledger.accrue()
+    const [food] = ledger.income()
+    ledger.data = {
+      ...ledger.data,
+      transaction: {
+        ...ledger.data.transaction,
+        gift: { ...food, id: 'gift', income: 100, date: '2026-12-19' },
+      },
+    }
+    expect(ledger.context().plan.unmatched).toMatchObject([
+      { programId: 'bank', amount: 100, month },
+    ])
+    ledger.run(
+      compileAdoptIncome(ledger.context(), 'gift', {
+        now: () => 0,
+        uuid: () => 'adopted',
+      })
+    )
+    expect(ledger.context().plan.unmatched).toEqual([])
+    expect(ledger.promo()).toMatchObject({
+      status: 'posted',
+      amount: 100,
+      date: '2026-12-19',
+      promo: { name: 'Рынок' },
+    })
+    expect(ledger.income()).toHaveLength(2)
+  })
+
+  it('does not report income offered for linking or before the start', () => {
+    const ledger = makeOffer()
+    ledger.accrue()
+    const { id } = ledger.promo().posting!
+    ledger.removePromo()
+    ledger.patch(id, { deleted: false })
+    expect(ledger.context().plan.unmatched).toHaveLength(1)
+    ledger.savePromo(null, {})
+    expect(ledger.promo().status).toBe('link')
+    expect(ledger.context().plan.unmatched).toEqual([])
+    ledger.removePromo()
+    ledger.rules([
+      {
+        type: 'bonuses.patchProgram',
+        programId: 'bank',
+        set: { start: '2027-01-01' },
+      },
+    ])
+    expect(ledger.context().plan.unmatched).toEqual([])
+  })
+
+  it('survives a rules file next to the bonus of the same purchase', () => {
+    const ledger = makeOffer({ transactionId: 'food' })
+    const read = () => ({
+      programs: graph.bonusPrograms(ledger.data),
+      terms: graph.bonusTerms(ledger.data),
+      entries: graph.bonusEntries(ledger.data),
+    })
+    const bundle = toBonusBundle(read())
+    const { id } = ledger.promo()
+    ledger.removePromo()
+    ledger.accrue()
+    ledger.rules(getBundleIntents(bundle, read()))
+    expect(ledger.promo()).toMatchObject({ id, amount: 300 })
+    // A file cannot detach an accrual made since.
+    ledger.accrue()
+    ledger.rules(getBundleIntents(bundle, read()))
+    expect(ledger.promo().status).toBe('posted')
   })
 })
 

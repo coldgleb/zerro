@@ -25,6 +25,7 @@
 | Accrual        | Income on the bonus account that Zerro creates for a purchase. The calculation itself is never stored. |
 | Manual program | Store loyalty rules: purchases at named places from any account, with every bonus entered by a person. |
 | Bonus entry    | Stored link between purchases and their accrual, with an optional manual amount.                       |
+| Offer points   | Bonus entry for a bank offer: entered by a person, dated on its own, with or without a purchase.       |
 
 ## Navigation and layout
 

@@ -12,6 +12,7 @@ import { SwitchField } from '@/6-shared/ui/kit/Switch'
 import { useAppCommand } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { BonusAmount } from './BonusAmount'
+import { BonusReview } from './BonusReview'
 import { useBonusText } from './useBonusText'
 
 export function useOpenBonus() {
@@ -112,7 +113,7 @@ function BonusEditor(props: {
         )}
       </dl>
 
-      {item.review && <Review item={item} />}
+      {item.review && <BonusReview item={item} />}
       {!entered && item.spent > 0 && item.reason !== 'noRates' && (
         <MccEditor key={item.mcc} item={item} />
       )}
@@ -165,35 +166,6 @@ function BonusEditor(props: {
             </Button>
           </div>
         </>
-      )}
-    </div>
-  )
-}
-
-function Review({ item }: { item: core.bonuses.TBonusItem }) {
-  const { t } = useTranslation('bonuses')
-  const resolve = useAppCommand(core.bonuses.resolve)
-  const resolvable = item.review === 'edited' || item.review === 'deleted'
-  return (
-    <div className="rounded-ui-control rounded-smooth bg-ui-error/10 p-4">
-      <p className="m-0">{t(`review_${item.review!}`)}</p>
-      {resolvable && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => resolve(item.id, 'keep')}
-          >
-            {t(item.review === 'edited' ? 'keepEdited' : 'keepDeleted')}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => resolve(item.id, 'recalculate')}
-          >
-            {t('recalculate')}
-          </Button>
-        </div>
       )}
     </div>
   )

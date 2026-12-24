@@ -12,6 +12,13 @@ Run focused checks while editing. Use the final gate for the changed surface onc
 
 `pnpm verify` checks whitespace, tracked-file formatting, CSS, JS, TypeScript and the complete unit suite. `pnpm test:related` and `pnpm test:changed` use the dependency graph and can miss required regressions. `pnpm verify:ui` builds the app and Storybook and runs the full browser suite. `pnpm verify:all` runs both tiers plus Knip.
 
+On a host without Node, [`tools/check.sh`](../../tools/check.sh) runs the same checks in Docker:
+
+```sh
+tools/check.sh fast src/path/changed.ts        # while editing
+tools/check.sh full src/path/Changed.stories.tsx # once before handoff
+```
+
 ## Test design
 
 Assert current observable behavior. Remove assertions for intentionally retired features. Avoid tests for the absence of historical source text, styles, props or controls. A dialog disappearing after Back is a current interaction outcome. For changes to Core, see the [contract matrix](../../src/zerro-core/support/documents/testing.md).

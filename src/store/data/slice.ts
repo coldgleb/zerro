@@ -11,6 +11,7 @@ import {
   getRootUserId,
   redoOutbox,
   replayOutbox,
+  revertOutbox,
   undoOutbox,
   undoOutboxTo,
   validateDataStore,
@@ -310,6 +311,19 @@ const { reducer, actions } = createSlice({
         state.current = replayOutbox(snapshot.base, next.outbox)
       }
     ),
+    /** Revert any pending commands; the caller passes a dependency-complete plan. */
+    revertClientCommands: withPerf(
+      'revertClientCommands',
+      (state, { payload: indexes }: PayloadAction<number[]>) => {
+        state.editableTail = null
+        if (!indexes.length) return
+        const snapshot = original(state)!
+        const next = revertOutbox(snapshot.outbox, snapshot.redo, indexes)
+        state.outbox = next.outbox
+        state.redo = next.redo
+        state.current = replayOutbox(snapshot.base, next.outbox)
+      }
+    ),
     resetData: () => {
       return initialState
     },
@@ -330,6 +344,7 @@ export const {
   undoClientCommand,
   redoClientCommand,
   restoreOutboxPosition,
+  revertClientCommands,
   hydrateRecoveryOutbox,
   persistenceFailed,
   corruptOutboxDiscarded,

@@ -1,7 +1,8 @@
 import type { TCompiled, TCoreContext, TOperation } from '../../../../types'
 import type { ById } from '../../foundation/types'
 import type { TDataStore } from '../../zenmoney/model/store'
-import type { TISOMonth } from '../../zenmoney/primitives'
+import { toISOMonth } from '../../foundation/date'
+import type { TISODate, TISOMonth } from '../../zenmoney/primitives'
 import type { TTag } from '../../zenmoney/entities/tags'
 import {
   compileDeleteTransactions,
@@ -20,7 +21,10 @@ type TContext = {
   programs: Record<string, TBonusProgram>
 }
 
-type TEntryPatch = { item: TBonusItem; entry: TBonusEntry | null }
+type TEntryPatch = {
+  item: Pick<TBonusItem, 'id' | 'month' | 'entry'>
+  entry: TBonusEntry | null
+}
 
 export const isAccruable = (item: TBonusItem) =>
   item.status === 'create' ||
@@ -175,10 +179,92 @@ export function compileResolveBonus(
     if (decision === 'keep') {
       const { unitRate } = programs[item.programId]
       next.override = roundBonus(next.posting!.amount / unitRate)
+      if (item.promo) next.promo = { ...item.promo, date: posting.date }
     }
   } else return { operations: [] }
   return {
     operations: saveEntries(data, [{ item, entry: toEntry(item, next) }], ctx),
+  }
+}
+
+export type TBonusPromo = {
+  programId: string
+  /** In program units. */
+  amount: number
+  date: TISODate
+  name?: string
+  transactionId?: string | null
+}
+
+/** Add points of an offer, or change them when `itemId` is given. */
+export function compileSavePromo(
+  { data, plan, programs }: TContext,
+  itemId: string | null,
+  { programId, amount, date, name, transactionId }: TBonusPromo,
+  ctx: TCoreContext
+): TCompiled {
+  const item = itemId === null ? undefined : plan.byId[itemId]
+  if (itemId !== null && !item?.promo) return { operations: [] }
+  if (!programs[programId]) return { operations: [] }
+  const posting = item?.entry?.posting
+  const entry: TBonusEntry = {
+    program: programId,
+    purchases: transactionId ? [transactionId] : [],
+    override: amount,
+    promo: { date, ...(name && { name }) },
+    ...(posting && { posting }),
+  }
+  const target = item ?? { id: ctx.uuid(), month: toISOMonth(date) }
+  return { operations: saveEntries(data, [{ item: target, entry }], ctx) }
+}
+
+/** Count an income that already exists as an offer. It is only linked, so the
+ * bonus account does not change. */
+export function compileAdoptIncome(
+  { data, plan }: TContext,
+  transactionId: string,
+  ctx: TCoreContext
+): TCompiled {
+  const income = plan.unmatched.find(
+    ({ transaction }) => transaction.id === transactionId
+  )
+  if (!income) return { operations: [] }
+  const { transaction, programId, month, amount } = income
+  const name =
+    data.merchant[transaction.merchant ?? '']?.title ||
+    transaction.payee ||
+    transaction.comment
+  const entry: TBonusEntry = {
+    program: programId,
+    purchases: [],
+    override: amount,
+    promo: { date: transaction.date, ...(name && { name }) },
+    posting: toPosting(transaction),
+  }
+  const item = { id: ctx.uuid(), month }
+  return { operations: saveEntries(data, [{ item, entry }], ctx) }
+}
+
+/** Forget an offer together with the income it created. */
+export function compileRemovePromo(
+  { data, plan }: TContext,
+  itemId: string,
+  ctx: TCoreContext
+): TCompiled {
+  const item = plan.byId[itemId]
+  if (!item?.promo) return { operations: [] }
+  // `item.posting` may be an income that is only offered for linking.
+  const posting = data.transaction[item.entry?.posting?.id ?? '']
+  return {
+    operations: [
+      ...(posting && !posting.deleted
+        ? entityOperations(
+            data,
+            compileDeleteTransactions(data.transaction, posting.id)
+          )
+        : []),
+      ...saveEntries(data, [{ item, entry: null }], ctx),
+    ],
   }
 }
 
@@ -196,13 +282,17 @@ function toEntry(
   item: TBonusItem,
   change: Partial<TBonusEntry>
 ): TBonusEntry | null {
-  const { override, skipLimit, posting } = { ...item.entry, ...change }
+  const { override, skipLimit, posting, promo } = {
+    ...item.entry,
+    ...change,
+  }
   if (override === undefined && !skipLimit && !posting) return null
   return {
     program: item.programId,
     purchases: item.transactionIds,
     ...(override !== undefined && { override }),
     ...(skipLimit && { skipLimit }),
+    ...(promo && { promo }),
     ...(posting && { posting }),
   }
 }
@@ -230,6 +320,7 @@ function saveEntries(
 }
 
 function getAccrualComment(item: TBonusItem, program: TBonusProgram) {
+  if (item.promo) return item.promo.name ?? null
   if (item.override !== undefined || item.rate === undefined) return null
   const percent = String(roundBonus(item.rate * 100)).replace('.', ',')
   const category = item.categoryId && program.categories[item.categoryId]?.name

@@ -12,6 +12,7 @@ import {
   bonusEntrySchema,
   bonusProgramSchema,
   bonusTermsSchema,
+  type TBonusEntry,
   type TBonusIntent,
   type TBonusProgram,
   type TBonusTerms,
@@ -60,10 +61,11 @@ export function getBundleIntents(
   bundle: TBonusBundle,
   rules: TRules
 ): TBonusIntent[] {
+  // Offers have their own ids and may share a purchase with its usual bonus.
+  const getKeys = (id: string, entry: TBonusEntry) =>
+    entry.promo ? [id] : entry.purchases.map(id => `${entry.program}:${id}`)
   const known = new Set(
-    rules.entries.flatMap(entry =>
-      entry.purchases.map(purchase => `${entry.program}:${purchase}`)
-    )
+    rules.entries.flatMap(entry => getKeys(entry.id, entry))
   )
   return [
     ...Object.entries(bundle.programs).map(
@@ -101,8 +103,7 @@ export function getBundleIntents(
       month: month as TISOMonth,
       entries: Object.fromEntries(
         Object.entries(entries).filter(
-          ([, entry]) =>
-            !entry.purchases.some(id => known.has(`${entry.program}:${id}`))
+          ([id, entry]) => !getKeys(id, entry).some(key => known.has(key))
         )
       ),
     })),
