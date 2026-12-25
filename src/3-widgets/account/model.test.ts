@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { accountChoices } from './model'
+import { AccountType } from '@/6-shared/types'
+import { accountChoices, sortByBank } from './model'
 const accounts = [
   { id: 'cash', title: 'Cash', archive: false, fxCode: 'EUR' },
   { id: 'old', title: 'Old bank', archive: true, fxCode: 'USD' },
@@ -49,6 +50,18 @@ describe('account choices', () => {
       accountChoices(accounts, { selectedIds: ['old', 'cash'] }).items
     ).toEqual(accounts)
   })
+  it('offers one currency but keeps a chosen account of another one', () => {
+    const only = (options: object) =>
+      accountChoices(accounts, { fxCode: 'EUR', ...options })
+    expect(only({ expanded: true }).items).toEqual([accounts[0]])
+    expect(only({ query: 'card' }).items).toEqual([])
+    // An archived account of another currency is not worth expanding for.
+    expect(only({}).hasMore).toBe(false)
+    expect(only({ selectedIds: ['card'] }).items).toEqual([
+      accounts[0],
+      accounts[2],
+    ])
+  })
   it('searches names and currencies including archived accounts', () => {
     expect(accountChoices(accounts, { query: ' OLD ' })).toEqual({
       items: [accounts[1]],
@@ -69,4 +82,33 @@ describe('account choices', () => {
       expect(result.hasMore).toBe(false)
     }
   )
+})
+
+describe('sortByBank', () => {
+  it('orders by bank, then title, with cash and bankless accounts last', () => {
+    const account = (
+      title: string,
+      company: number | null,
+      type = AccountType.Ccard
+    ) => ({ title, company, type })
+    const sorted = sortByBank(
+      [
+        account('Wallet', 1, AccountType.Cash),
+        account('Black', 2),
+        account('Savings', 1),
+        account('Broker', null),
+        account('Card', 1),
+        account('Unknown', 9),
+      ],
+      { 1: { title: 'Alfa' }, 2: { title: 'T-Bank' } }
+    )
+    expect(sorted.map(({ title }) => title)).toEqual([
+      'Card',
+      'Savings',
+      'Black',
+      'Broker',
+      'Unknown',
+      'Wallet',
+    ])
+  })
 })

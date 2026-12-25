@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate } from '@/6-shared/helpers/date'
 import { ListRowButton } from '@/6-shared/ui/kit/ListRow'
 import { cn } from '@/6-shared/ui/shadcn/utils'
 import { core } from '@/zerro-core/redux'
 import { BonusAmount } from './BonusAmount'
+import { ProgramIcon } from './ProgramIcon'
 import { useBonusText } from './useBonusText'
 import { useOpenBonus } from './BonusDialog'
 import { usePromoDialog } from './PromoDialog'
@@ -13,10 +13,9 @@ type TBonusRowProps = {
   item: core.bonuses.TBonusItem
   /** Leave out what the surrounding card already says. */
   hideTitle?: boolean
-  start?: ReactNode
 }
 
-export function BonusRow({ item, hideTitle, start }: TBonusRowProps) {
+export function BonusRow({ item, hideTitle }: TBonusRowProps) {
   const { t } = useTranslation('bonuses')
   const programs = core.bonuses.usePrograms()
   const explain = useBonusText()
@@ -26,15 +25,17 @@ export function BonusRow({ item, hideTitle, start }: TBonusRowProps) {
   const attention = item.status === 'review' || item.status === 'blocked'
   const details = [
     ...(hideTitle ? [] : [formatDate(item.date, 'd MMM'), program?.name]),
-    explain(item),
+    !item.burn && explain(item),
     // The title of a row names the place, so the offer goes into details.
     ...(item.promo?.name && (hideTitle || item.title) ? [item.promo.name] : []),
     ...(item.cut > 0 ? [t('cutByLimit')] : []),
   ]
-  const title = item.title || (item.promo ? item.promo.name || t('promo') : '')
+  const title = item.burn
+    ? t('burn')
+    : item.title || (item.promo ? item.promo.name || t('promo') : '')
   return (
     <ListRowButton
-      start={start}
+      start={<ProgramIcon program={program} />}
       onClick={() => (item.promo ? openPromo({ item }) : openBonus(item.id))}
       description={details.filter(Boolean).join(' · ')}
       end={

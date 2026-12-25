@@ -96,8 +96,9 @@ const types = {
   [core.transactions.TrType.IncomeDebt]: '',
 }
 
+/** Quotes fields with delimiters, quotes or line breaks (RFC 4180). */
 const csvEscapeString = (term: string): string => {
-  if (term.match && term.match(/,|"/)) {
+  if (/[",\r\n]/.test(term)) {
     return `"${term.replace(/"/g, '""')}"`
   } else {
     return term

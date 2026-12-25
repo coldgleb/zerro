@@ -1,181 +1,215 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate } from '@/6-shared/helpers/date'
 import type { TISOMonth } from '@/6-shared/types'
 import { Amount } from '@/6-shared/ui/Amount'
-import { WarningIcon } from '@/6-shared/ui/Icons'
 import { Button } from '@/6-shared/ui/kit/Button'
 import { ListRow, ListRowButton } from '@/6-shared/ui/kit/ListRow'
 import { SwitchField } from '@/6-shared/ui/kit/Switch'
+import { cn } from '@/6-shared/ui/shadcn/utils'
 import { BonusAmount } from '@/3-widgets/bonus/BonusAmount'
-import { BonusRow } from '@/3-widgets/bonus/BonusRow'
+import { useOpenBonus } from '@/3-widgets/bonus/BonusDialog'
+import { ProgramIcon } from '@/3-widgets/bonus/ProgramIcon'
 import { useTransactionDrawer } from '@/3-widgets/global/TransactionListDrawer'
 import { accountTransactions } from '@/3-widgets/transaction/relatedTransactionFilters'
 import { useAppCommand } from '@/store'
 import { core } from '@/zerro-core/redux'
-import { Card, EmptyText } from './Card'
-import { useLimitName } from './useLimitName'
-import { getMonthWithoutRates, getProgramTotals, needsData } from './model'
+import { Card, EmptyText, RowColumns } from './Card'
+import { LimitBar } from './LimitBar'
+import { MissingRates } from './MissingRates'
+import { Notices } from './Notices'
+import { getListEntries, getProgramTotals, needsData } from './model'
+import { PurchaseList } from './PurchaseList'
+import { SplitLine } from './SplitLine'
+import { ThresholdBar } from './ThresholdBar'
 
 const pageSize = 100
 
-export function MonthTab(props: { month: TISOMonth; onOpenRules: () => void }) {
-  const { month, onOpenRules } = props
+export function MonthTab(props: {
+  month: TISOMonth
+  onOpenRules: (month: TISOMonth) => void
+  /** One more column for a very wide screen. */
+  children?: ReactNode
+}) {
+  const { month, onOpenRules, children } = props
   const { t } = useTranslation('bonuses')
   const plan = core.bonuses.usePlan()
   const programs = core.bonuses.usePrograms()
-  const terms = core.bonuses.useTerms()
   const accounts = core.accounts.usePopulated()
   const merchants = core.merchants.useAll()
   const adoptIncome = useAppCommand(core.bonuses.adoptIncome)
   const openTransactions = useTransactionDrawer()
-  const limitName = useLimitName()
+  const openBonus = useOpenBonus()
   const [onlyProblems, setOnlyProblems] = useState(false)
   const [shown, setShown] = useState(pageSize)
 
   const items = useMemo(
-    () => plan.items.filter(item => item.month === month).reverse(),
+    () => plan.items.filter(item => item.month === month),
     [plan, month]
   )
   const totals = getProgramTotals(items, programs)
   const rubles = totals.reduce((sum, program) => sum + program.rubles, 0)
   const limits = plan.limits.filter(limit => limit.month === month)
+  const thresholds = plan.thresholds.filter(state => state.month === month)
+  const burns = items.filter(item => item.burn && item.amount)
   const unmatched = plan.unmatched.filter(income => income.month === month)
-  const purchases = items.filter(item => !item.promo)
-  const problems = purchases.filter(needsData)
-  const visible = onlyProblems && problems.length ? problems : purchases
-  const missing = getMonthWithoutRates(programs, terms, new Date())
+  const entries = useMemo(
+    () => getListEntries(items, programs),
+    [items, programs]
+  )
+  const problems = entries.filter(({ item }) => needsData(item))
+  const filtered = onlyProblems && problems.length > 0
+  const visible = filtered ? problems : entries
+  const page = visible.slice(0, shown)
 
   return (
-    <>
-      {missing && (
-        <Card>
-          <ListRow
-            start={<WarningIcon className="text-ui-error" />}
-            description={missing.programs.join(', ')}
-            end={
-              <Button size="xs" variant="secondary" onClick={onOpenRules}>
-                {t('setRates')}
-              </Button>
-            }
-          >
-            {t('noRatesFor', { month: formatDate(missing.month, 'LLLL yyyy') })}
-          </ListRow>
-        </Card>
+    <div
+      className={cn(
+        'grid items-start gap-4 md:gap-2',
+        children
+          ? 'grid-cols-[400px_minmax(0,1fr)_500px]'
+          : 'md:grid-cols-[360px_minmax(0,1fr)] lg:grid-cols-[400px_minmax(0,1fr)]'
       )}
-      <Card
-        title={t('monthTotal')}
-        actions={
-          <Amount
-            value={rubles}
-            currency="RUB"
-            noShade
-            className="text-title tabular-nums"
-          />
-        }
-      >
-        {totals.map(({ id, program, total, posted }) => {
-          const account = accounts[program.payout]
-          const row = {
-            description: [
-              t('postedOf', { amount: posted.toLocaleString('ru-RU') }),
-              account &&
-                t('balanceOf', {
-                  amount: (account.balance / program.unitRate).toLocaleString(
-                    'ru-RU',
-                    { maximumFractionDigits: 2 }
-                  ),
-                }),
-            ]
-              .filter(Boolean)
-              .join(' · '),
-            end: (
-              <BonusAmount
-                value={total}
-                unit={program.unit}
-                className="text-ui-primary"
-              />
-            ),
-            children: program.name,
-          }
-          // The payout account may have been deleted in Zenmoney.
-          return account ? (
-            <ListRowButton
-              key={id}
-              {...row}
-              onClick={() => openTransactions(accountTransactions(account))}
+    >
+      <div className="flex min-w-0 flex-col gap-4 md:gap-2">
+        <MissingRates onOpenRules={onOpenRules} />
+        <Card
+          title={t('monthTotal')}
+          actions={
+            <Amount
+              value={rubles}
+              currency="RUB"
+              decimals="ifAny"
+              noShade
+              className="text-title tabular-nums"
             />
-          ) : (
-            <ListRow key={id} {...row} />
-          )
-        })}
-      </Card>
-      {unmatched.length > 0 && (
-        <Card title={t('unmatched')}>
-          <EmptyText>{t('unmatchedHint')}</EmptyText>
-          {unmatched.map(({ transaction, programId, amount }) => {
-            const { id, date, merchant, payee, comment } = transaction
-            const place =
-              merchants[merchant ?? '']?.title || payee || t('unknownPlace')
+          }
+        >
+          {totals.map(({ id, program, total, offers, burned, unaccrued }) => {
+            const account = accounts[program.payout]
+            const row = {
+              start: <ProgramIcon program={program} />,
+              description: [
+                account &&
+                  t('balanceOf', {
+                    amount: (account.balance / program.unitRate).toLocaleString(
+                      'ru-RU',
+                      { maximumFractionDigits: 2 }
+                    ),
+                  }),
+                unaccrued > 0 &&
+                  t('unaccruedOf', {
+                    amount: unaccrued.toLocaleString('ru-RU'),
+                  }),
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              end: (
+                <BonusAmount
+                  value={total}
+                  unit={program.unit}
+                  className="text-ui-primary"
+                />
+              ),
+              children: program.name,
+            }
+            // The payout account may have been deleted in Zenmoney.
             return (
-              <ListRow
-                key={id}
-                description={[
-                  formatDate(date, 'd MMM'),
-                  programs[programId]?.name,
-                  comment,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                end={
-                  <span className="flex items-center gap-3">
-                    <BonusAmount
-                      value={amount}
-                      unit={programs[programId]?.unit}
-                      className="text-ui-primary"
+              <div key={id}>
+                {account ? (
+                  <ListRowButton
+                    {...row}
+                    onClick={() =>
+                      openTransactions(accountTransactions(account))
+                    }
+                  />
+                ) : (
+                  <ListRow {...row} />
+                )}
+                {(offers > 0 || burned < 0) && (
+                  <div className="pb-3">
+                    <SplitLine
+                      label={t('regularBonus')}
+                      value={total - offers - burned}
+                      unit={program.unit}
                     />
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      aria-label={t('adoptNamed', { place })}
-                      onClick={() => adoptIncome(id)}
-                    >
-                      {t('adopt')}
-                    </Button>
-                  </span>
-                }
-              >
-                {place}
-              </ListRow>
+                    {offers > 0 && (
+                      <SplitLine
+                        label={t('tab_promo')}
+                        value={offers}
+                        unit={program.unit}
+                      />
+                    )}
+                    {burns
+                      .filter(burn => burn.programId === id)
+                      .map(burn => (
+                        <SplitLine
+                          key={burn.id}
+                          label={t('burn')}
+                          value={burn.amount}
+                          unit={program.unit}
+                          onClick={() => openBonus(burn.id)}
+                        />
+                      ))}
+                  </div>
+                )}
+                {thresholds
+                  .filter(threshold => threshold.programId === id)
+                  .map(threshold => (
+                    <ThresholdBar key={id} threshold={threshold} />
+                  ))}
+                {limits
+                  .filter(limit => limit.program === id)
+                  .map(limit => (
+                    <LimitBar key={limit.id} limit={limit} />
+                  ))}
+              </div>
             )
           })}
         </Card>
-      )}
-      {limits.length > 0 && (
-        <Card title={t('limits')}>
-          {limits.map(limit => (
-            <ListRow
-              key={limit.id}
-              description={limitName(limit)}
-              end={
-                <span>
-                  <BonusAmount
-                    value={Math.max(0, limit.remaining)}
-                    className="text-ui-primary"
-                  />
-                  {' / '}
-                  <BonusAmount
-                    value={limit.amount}
-                    unit={programs[limit.program]?.unit}
-                  />
-                </span>
-              }
-            >
-              {programs[limit.program]?.name}
-            </ListRow>
-          ))}
-        </Card>
-      )}
+        <Notices />
+        {unmatched.length > 0 && (
+          <Card title={t('unmatched')}>
+            <EmptyText>{t('unmatchedHint')}</EmptyText>
+            {unmatched.map(({ transaction, programId, amount }) => {
+              const { id, date, merchant, payee, comment } = transaction
+              const place =
+                merchants[merchant ?? '']?.title || payee || t('unknownPlace')
+              return (
+                <ListRow
+                  key={id}
+                  description={[
+                    formatDate(date, 'd MMM'),
+                    programs[programId]?.name,
+                    comment,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  end={
+                    <span className="flex items-center gap-3">
+                      <BonusAmount
+                        value={amount}
+                        unit={programs[programId]?.unit}
+                        className="text-ui-primary"
+                      />
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        aria-label={t('adoptNamed', { place })}
+                        onClick={() => adoptIncome(id)}
+                      >
+                        {t('adopt')}
+                      </Button>
+                    </span>
+                  }
+                >
+                  {place}
+                </ListRow>
+              )
+            })}
+          </Card>
+        )}
+      </div>
       <Card
         title={t('purchases')}
         actions={
@@ -189,10 +223,10 @@ export function MonthTab(props: { month: TISOMonth; onOpenRules: () => void }) {
         }
       >
         {!visible.length && <EmptyText>{t('noPurchases')}</EmptyText>}
-        {visible.slice(0, shown).map(item => (
-          <BonusRow key={item.id} item={item} />
-        ))}
-        {visible.length > shown && (
+        <RowColumns>
+          <PurchaseList entries={page} />
+        </RowColumns>
+        {visible.length > page.length && (
           <div className="px-4 py-2">
             <Button
               size="sm"
@@ -204,6 +238,7 @@ export function MonthTab(props: { month: TISOMonth; onOpenRules: () => void }) {
           </div>
         )}
       </Card>
-    </>
+      {children}
+    </div>
   )
 }

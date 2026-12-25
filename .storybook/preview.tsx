@@ -30,6 +30,11 @@ const viewports = {
     styles: { width: '900px', height: '800px' },
     type: 'desktop',
   },
+  zerroWide: {
+    name: 'Zerro 3440px',
+    styles: { width: '3440px', height: '1310px' },
+    type: 'desktop',
+  },
 }
 
 const withStoryProviders: Decorator = (Story, context) => {

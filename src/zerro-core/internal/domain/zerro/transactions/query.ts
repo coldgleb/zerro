@@ -1,4 +1,5 @@
 import { getDebtorId } from '../../zenmoney/read-models/debtors'
+import { normalizePayee } from '../../zenmoney/entities/merchants'
 import type { ById } from '../../foundation/types'
 import type { TAccountId } from '../../zenmoney/entities/accounts'
 import type { TISODate, TISOMonth } from '../../zenmoney/primitives'
@@ -49,6 +50,10 @@ export const changedPeriods = [
   { value: '14d', from: -13, before: 1 },
   { value: '30d', from: -29, before: 1 },
 ] as const
+
+/** Stands for a place that a transaction only names in plain text, while no
+ * merchant carries that name. It is used among the IDs of a merchant filter. */
+export const unlistedMerchant = 'unlisted'
 
 export type TChangedPeriod = (typeof changedPeriods)[number]['value']
 
@@ -138,7 +143,25 @@ function compileClause(
     }
     case 'merchant': {
       const ids = new Set(clause.ids)
-      return transaction => !ids.size || ids.has(transaction.merchant)
+      if (!ids.has(unlistedMerchant))
+        return transaction => !ids.size || ids.has(transaction.merchant)
+      if (!context?.search)
+        throw new Error('Unlisted place filters require query context')
+      const listed = new Set(
+        Object.values(context.search.merchants).map(({ title }) =>
+          normalizePayee(title)
+        )
+      )
+      return transaction => {
+        if (ids.has(transaction.merchant)) return true
+        const name = normalizePayee(transaction.payee)
+        if (transaction.merchant || !name || listed.has(name)) return false
+        const type = getTransactionType(
+          transaction,
+          context.routing.debtAccountId
+        )
+        return type === TrType.Income || type === TrType.Outcome
+      }
     }
     case 'payee': {
       if (!context?.search)

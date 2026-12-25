@@ -50,6 +50,7 @@ export {
   compileTransactionQuery as compileQuery,
   normalizeDateFilter,
   changedPeriods,
+  unlistedMerchant,
   type TChangedPeriod,
   TrFilterMode,
   TrFilterType,

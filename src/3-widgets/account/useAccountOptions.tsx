@@ -1,20 +1,30 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { Amount } from '@/6-shared/ui/Amount'
 import { AccountIcon } from './AccountIcon'
-import { accountChoices, type AccountChoicesOptions } from './model'
+import { accountChoices, sortByBank, type AccountChoicesOptions } from './model'
 import type { SelectItem, SelectOption } from '@/6-shared/ui/kit/Select'
 import type { SelectSearchOptions } from '@/6-shared/ui/kit/SelectCombobox'
 
 export function useAccountOptions(
-  options: Pick<AccountChoicesOptions, 'selectedIds' | 'excludeIds'>,
+  options: Pick<
+    AccountChoicesOptions,
+    'selectedIds' | 'excludeIds' | 'fxCode'
+  > & {
+    byBank?: boolean
+  },
   label: string
 ) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(['common', 'accounts'])
+  const { byBank = false } = options
   const populated = core.accounts.usePopulated()
+  const companies = useAppSelector(core.accounts.selectCompanies)
   const { accounts, items, byId } = useMemo(() => {
-    const accounts = Object.values(populated).map(account => ({
+    const list = Object.values(populated)
+    const sorted = byBank ? sortByBank(list, companies) : list
+    const accounts = sorted.map(account => ({
       ...account,
       isService: core.accounts.isZerroDataAccount(account),
     }))
@@ -31,7 +41,7 @@ export function useAccountOptions(
     }))
     const byId = new Map(items.map(item => [item.value, item]))
     return { accounts, items, byId }
-  }, [populated])
+  }, [populated, companies, byBank])
   const search: SelectSearchOptions<string> = {
     label,
     showMoreLabel: t('accounts:showArchived'),

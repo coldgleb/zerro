@@ -18,14 +18,17 @@
 
 ## Bonuses
 
-| Term           | Meaning                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------ |
-| Bonus program  | Bank loyalty rules: payment cards, bonus account, categories, exceptions and rounding.                 |
-| Terms          | Rates and limits of one calendar month. A purchase without a rate is reported, never counted as zero.  |
-| Accrual        | Income on the bonus account that Zerro creates for a purchase. The calculation itself is never stored. |
-| Manual program | Store loyalty rules: purchases at named places from any account, with every bonus entered by a person. |
-| Bonus entry    | Stored link between purchases and their accrual, with an optional manual amount.                       |
-| Offer points   | Bonus entry for a bank offer: entered by a person, dated on its own, with or without a purchase.       |
+| Term               | Meaning                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bonus program      | Bank loyalty rules: payment cards, bonus account, categories, exceptions and rounding.                                                                 |
+| Terms              | Rates and limits of one calendar month. A purchase without a rate is reported, never counted as zero.                                                  |
+| Accrual            | Income on the bonus account that Zerro creates by itself with an edit or after a sync. It waits in the Outbox. The calculation itself is never stored. |
+| Backlog            | Bonuses of purchases before automatic accruals began. A person accrues or declines them.                                                               |
+| Manual program     | Store loyalty rules: purchases at named places from any account, with every bonus entered by a person.                                                 |
+| Bonus entry        | Stored link between purchases and their accrual, with an optional manual amount.                                                                       |
+| Spending threshold | Rubles to spend in a month before a program pays anything. Purchases with an MCC outside the exceptions count, less refunds.                           |
+| Burn               | Expense on the bonus account that takes back the purchase bonuses of a closed month below the threshold. Offer points stay.                            |
+| Offer points       | Bonus entry for a bank offer: entered by a person, dated on its own, with or without a purchase.                                                       |
 
 ## Navigation and layout
 

@@ -1,4 +1,5 @@
 import { Amount } from '@/6-shared/ui/Amount'
+import { getUnitLabel } from './unitLabel'
 
 export function BonusAmount(props: {
   value: number
@@ -14,7 +15,7 @@ export function BonusAmount(props: {
         noShade
         className="whitespace-nowrap tabular-nums"
       />
-      {unit && ` ${unit}`}
+      {unit && ` ${getUnitLabel(unit, value)}`}
     </span>
   )
 }

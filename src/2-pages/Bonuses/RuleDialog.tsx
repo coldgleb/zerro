@@ -156,7 +156,7 @@ export function RuleDialog(props: {
       title={stored?.name || t('newCategory')}
       className="max-w-120"
     >
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Input
           label={t('name')}
           labelMode="floating"
@@ -179,7 +179,7 @@ export function RuleDialog(props: {
           {t('ratesFor', { month: formatDate(month, 'LLLL yyyy') })}
         </h3>
         {Object.entries(rates).map(([id, rate]) => (
-          <div key={id} className="grid gap-2">
+          <div key={id} className="grid grid-cols-1 gap-2">
             <div className="flex items-center gap-2">
               <AmountInput
                 label={t('rate')}

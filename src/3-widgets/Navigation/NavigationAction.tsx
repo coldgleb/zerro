@@ -14,7 +14,8 @@ export type NavigationActionProps = Omit<ButtonBaseProps, 'children'> & {
   notice?: string
 }
 
-/** The hit area stretches with the navigation; only the inner tile moves. */
+/** The hit area stretches with the navigation; only the inner tile moves.
+ * The label shows in the mobile navigation, where nothing can be hovered. */
 export function NavigationAction({
   label,
   icon: Icon,
@@ -52,6 +53,9 @@ export function NavigationAction({
         <span className="navigation-action-tile kit-press kit-button-icon kit-button-ghost rounded-ui-control">
           <Icon size={24} />
           {notice && <span aria-hidden className="navigation-action-notice" />}
+        </span>
+        <span aria-hidden className="navigation-action-label">
+          {label}
         </span>
         {notice && (
           <span id={noticeId} hidden>

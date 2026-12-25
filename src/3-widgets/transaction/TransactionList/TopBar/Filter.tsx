@@ -48,7 +48,7 @@ export default function Filter({
   summary,
   bare = false,
 }: FilterProps) {
-  const { t, i18n } = useTranslation('filterDrawer')
+  const { t, i18n } = useTranslation(['filterDrawer', 'common', 'budgets'])
   const accounts = core.accounts.usePopulated()
   const envelopes = useAppSelector(core.envelopes.selectAll)
   const tags = core.tags.usePopulated()

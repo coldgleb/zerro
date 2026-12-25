@@ -8,13 +8,12 @@ import {
   endOfYear,
   subDays,
 } from 'date-fns'
-import type { useTranslation } from 'react-i18next'
 import { getDateLocale, parseDate } from '@/6-shared/helpers/date'
-import type { DateClause } from './filterModel'
+import type { DateClause, TFilterText } from './filterModel'
 
 export function getDateFilterLabel(
   clause: DateClause,
-  t: ReturnType<typeof useTranslation>['t'],
+  t: TFilterText,
   language: string,
   now = new Date()
 ): string {

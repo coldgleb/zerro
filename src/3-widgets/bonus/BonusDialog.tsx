@@ -5,6 +5,7 @@ import { useAsk, useAsked } from '@/6-shared/overlays'
 import { Amount } from '@/6-shared/ui/Amount'
 import { AmountInput } from '@/6-shared/ui/kit/AmountInput'
 import { Button } from '@/6-shared/ui/kit/Button'
+import { Chip } from '@/6-shared/ui/kit/Chip'
 import { DialogSurface } from '@/6-shared/ui/kit/Dialog'
 import { FieldAddon } from '@/6-shared/ui/kit/Field'
 import { Input } from '@/6-shared/ui/kit/Input'
@@ -13,6 +14,7 @@ import { useAppCommand } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { BonusAmount } from './BonusAmount'
 import { BonusReview } from './BonusReview'
+import { getUnitLabel } from './unitLabel'
 import { useBonusText } from './useBonusText'
 
 export function useOpenBonus() {
@@ -29,7 +31,7 @@ function BonusDialog({ id }: { id: string }) {
     <DialogSurface
       controller={controller}
       mobile="drawer"
-      title={item?.title || t('unknownPlace')}
+      title={item?.burn ? t('burn') : item?.title || t('unknownPlace')}
       className="max-w-112"
     >
       {item ? (
@@ -61,7 +63,8 @@ function BonusEditor(props: {
     manual !== (item.override !== undefined) ||
     (manual && amount !== item.override) ||
     skipLimit !== item.skipLimit
-  const editable = item.review !== 'notEligible' && item.status !== 'cancel'
+  const editable =
+    !item.burn && item.review !== 'notEligible' && item.status !== 'cancel'
 
   return (
     <div className="grid gap-4">
@@ -82,7 +85,7 @@ function BonusEditor(props: {
         {item.mcc !== undefined && (
           <Fact name="MCC">{core.bonuses.formatMcc(item.mcc)}</Fact>
         )}
-        {!entered && (
+        {!entered && !item.burn && (
           <Fact name={t('rule')}>
             {explain({ ...item, override: undefined })}
           </Fact>
@@ -113,6 +116,9 @@ function BonusEditor(props: {
         )}
       </dl>
 
+      {item.burn && (
+        <p className="m-0 text-ui-14 text-ui-secondary">{t('burnHint')}</p>
+      )}
       {item.review && <BonusReview item={item} />}
       {!entered && item.spent > 0 && item.reason !== 'noRates' && (
         <MccEditor key={item.mcc} item={item} />
@@ -139,7 +145,7 @@ function BonusEditor(props: {
               description={entered ? t('enterHint') : undefined}
               end={
                 program?.unit ? (
-                  <FieldAddon>{program.unit}</FieldAddon>
+                  <FieldAddon>{getUnitLabel(program.unit, amount)}</FieldAddon>
                 ) : undefined
               }
             />
@@ -174,36 +180,64 @@ function BonusEditor(props: {
 function MccEditor({ item }: { item: core.bonuses.TBonusItem }) {
   const { t } = useTranslation('bonuses')
   const setMcc = useAppCommand(core.bonuses.setMcc)
+  const place = core.bonuses.usePurchasePlace(item)
+  const [scope, setScope] = useState<'place' | 'purchase'>(
+    place ? 'place' : 'purchase'
+  )
   const saved = item.mcc === undefined ? '' : core.bonuses.formatMcc(item.mcc)
   const [text, setText] = useState(saved)
-  const valid = /^\d{4}$/.test(text) && Number(text) > 0
+  const mcc = Number(text)
+  const valid = /^\d{4}$/.test(text) && mcc > 0
+  // The bank can send a code for the purchase that its place does not keep.
+  const changed = mcc !== item.mcc || (scope === 'place' && mcc !== place?.mcc)
   return (
     <form
-      className="flex items-start gap-2"
+      className="grid gap-2"
       onSubmit={event => {
         event.preventDefault()
-        if (valid && text !== saved) setMcc(item.id, Number(text))
+        if (valid && changed) setMcc(item.id, mcc, scope)
       }}
     >
-      <Input
-        label="MCC"
-        labelMode="floating"
-        className="min-w-0 flex-1"
-        inputMode="numeric"
-        maxLength={4}
-        value={text}
-        onValueChange={setText}
-        description={t('mccHint')}
-      />
-      <Button
-        type="submit"
-        size="lg"
-        className="h-16"
-        variant="secondary"
-        disabled={!valid || text === saved}
-      >
-        {t('apply')}
-      </Button>
+      <div className="flex items-start gap-2">
+        <Input
+          label="MCC"
+          labelMode="floating"
+          className="min-w-0 flex-1"
+          inputMode="numeric"
+          maxLength={4}
+          value={text}
+          onValueChange={setText}
+          description={t(
+            scope === 'place' ? 'mccPlaceHint' : 'mccPurchaseHint'
+          )}
+        />
+        <Button
+          type="submit"
+          size="lg"
+          className="h-16"
+          variant="secondary"
+          disabled={!valid || !changed}
+        >
+          {t('apply')}
+        </Button>
+      </div>
+      {place && (
+        <div
+          role="group"
+          aria-label={t('mccScope')}
+          className="flex flex-wrap gap-2"
+        >
+          <Chip checked={scope === 'place'} onClick={() => setScope('place')}>
+            {t('mccPlace')}
+          </Chip>
+          <Chip
+            checked={scope === 'purchase'}
+            onClick={() => setScope('purchase')}
+          >
+            {t('mccPurchase')}
+          </Chip>
+        </div>
+      )}
     </form>
   )
 }

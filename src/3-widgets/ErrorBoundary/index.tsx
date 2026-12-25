@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import React from 'react'
 import { connect } from 'react-redux'
-import { logOut } from '@/4-features/authorization'
+import { logOut } from '@/4-features/account'
 import { captureError } from '@/6-shared/diagnostics'
 import { ErrorMessage } from './ErrorMessage'
 import type { AppDispatch } from '@/store'

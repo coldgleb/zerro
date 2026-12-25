@@ -14,6 +14,8 @@ import { Select, type SelectOption } from '@/6-shared/ui/kit/Select'
 import { useAppCommand, useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { BonusReview } from './BonusReview'
+import { compareProgramKinds } from './programOrder'
+import { getUnitLabel } from './unitLabel'
 
 type TPromoDraft = {
   /** An existing offer to edit. */
@@ -44,7 +46,9 @@ function PromoDialog({ item, date, transactionId }: TPromoDraft) {
   const [form, setForm] = useState(() => {
     const linkedId = item ? item.transactionIds[0] : transactionId
     const linked = linkedId ? transactions[linkedId] : undefined
-    const active = Object.keys(programs).filter(id => !programs[id].archived)
+    const active = Object.keys(programs)
+      .filter(id => !programs[id].archived)
+      .sort((a, b) => compareProgramKinds(programs[a], programs[b]))
     const own = active.find(id =>
       programs[id].accounts.includes(linked?.outcomeAccount ?? '')
     )
@@ -87,7 +91,7 @@ function PromoDialog({ item, date, transactionId }: TPromoDraft) {
       title={t(item ? 'promo' : 'newPromo')}
       className="max-w-112"
     >
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         {live?.review && (
           <BonusReview item={live} onResolved={() => answer()} />
         )}
@@ -100,6 +104,7 @@ function PromoDialog({ item, date, transactionId }: TPromoDraft) {
           value={form.programId}
           items={Object.entries(programs)
             .filter(([id, { archived }]) => !archived || id === form.programId)
+            .sort(([, a], [, b]) => compareProgramKinds(a, b))
             .map(([id, { name }]) => ({ value: id, label: name }))}
           onChange={programId => setForm({ ...form, programId })}
         />
@@ -113,7 +118,9 @@ function PromoDialog({ item, date, transactionId }: TPromoDraft) {
             }
             end={
               program?.unit ? (
-                <FieldAddon>{program.unit}</FieldAddon>
+                <FieldAddon>
+                  {getUnitLabel(program.unit, form.amount)}
+                </FieldAddon>
               ) : undefined
             }
           />

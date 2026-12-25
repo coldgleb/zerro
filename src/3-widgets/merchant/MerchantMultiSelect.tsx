@@ -27,6 +27,11 @@ export function MerchantMultiSelect({
   const usage = core.merchants.useUsage()
   const items = [
     { value: 'none', label: t('noMerchant'), start: <PlaceIcon /> },
+    {
+      value: merchantKey(core.transactions.unlistedMerchant),
+      label: t('unlistedMerchant'),
+      start: <PlaceIcon />,
+    },
     ...Object.values(merchants)
       .sort((a, b) => a.title.localeCompare(b.title))
       .map(merchant => ({

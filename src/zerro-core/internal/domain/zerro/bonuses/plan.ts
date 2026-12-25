@@ -1,14 +1,19 @@
+import { v5 as uuidv5 } from 'uuid'
 import type { ById, ByMonth } from '../../foundation/types'
-import { toISOMonth } from '../../foundation/date'
+import { nextMonth, toISODate, toISOMonth } from '../../foundation/date'
 import type { TISODate, TISOMonth } from '../../zenmoney/primitives'
 import type { TAccount, TAccountId } from '../../zenmoney/entities/accounts'
-import type { TMerchant } from '../../zenmoney/entities/merchants'
+import {
+  normalizePayee,
+  type TMerchant,
+} from '../../zenmoney/entities/merchants'
+import type { TTag } from '../../zenmoney/entities/tags'
 import type {
   TTransaction,
   TTransactionId,
 } from '../../zenmoney/entities/transactions'
 import { covers, normalizeName } from './matching'
-import { getCommentMcc, hasMcc, isMcc } from './mcc'
+import { getBareMcc, getCommentMcc, hasMcc, isMcc } from './mcc'
 import type { TStoredBonusEntry } from './read'
 import type {
   TBonusCategory,
@@ -30,6 +35,7 @@ export type TBonusReason =
   | 'noRates'
   | 'manual'
   | 'promo'
+  | 'burn'
 
 export type TBonusReview = 'edited' | 'deleted' | 'notEligible' | 'multiple'
 
@@ -49,6 +55,23 @@ export type TBonusStatus =
   | 'awaiting'
   /** Nothing to accrue. */
   | 'none'
+
+/** Zerro accrues by itself from this month on. Older purchases may have been
+ * recorded by hand, so a person decides about them. */
+export const automaticAccrualsSince: TISOMonth = '2026-12'
+
+export const isAccruable = (item: TBonusItem) =>
+  item.status === 'create' ||
+  item.status === 'link' ||
+  item.status === 'update' ||
+  item.status === 'cancel'
+
+/** An older bonus that was never accrued. */
+export const isBacklog = (item: TBonusItem) =>
+  isAccruable(item) &&
+  !item.burn &&
+  item.month < automaticAccrualsSince &&
+  !item.entry?.posting
 
 export type TBonusEvaluation = {
   reason: TBonusReason
@@ -71,6 +94,8 @@ export type TBonusItem = TBonusEvaluation & {
   mcc?: number
   /** Purchase total. */
   spent: number
+  /** Whether the purchase counts toward the spending threshold. */
+  counted: boolean
   /** What limits took away from the calculated value. */
   cut: number
   override?: number
@@ -80,8 +105,13 @@ export type TBonusItem = TBonusEvaluation & {
   status: TBonusStatus
   review?: TBonusReview
   entry?: TStoredBonusEntry
+  /** Entries of the other parts of a purchase that were accrued apart. */
+  extras?: TStoredBonusEntry[]
   /** Set for points of an offer, which no purchase rule calculates. */
   promo?: TBonusEntry['promo']
+  /** Bonuses taken back for a month below the threshold. The amount is
+   * negative, and the date is the first day after that month. */
+  burn?: boolean
   /** The accrual itself, or the income offered for linking. */
   posting?: TTransaction
 }
@@ -90,6 +120,17 @@ export type TBonusLimitState = TBonusLimit & {
   id: string
   month: TISOMonth
   remaining: number
+}
+
+export type TBonusThresholdState = {
+  programId: string
+  month: TISOMonth
+  /** Rubles to spend in the month. */
+  amount: number
+  /** Counted purchases less counted refunds. */
+  spent: number
+  /** The month is over and its bonuses are lost. */
+  missed: boolean
 }
 
 /** Income on a bonus account that no bonus explains. */
@@ -106,6 +147,7 @@ export type TBonusPlan = {
   byId: Record<string, TBonusItem>
   byTransaction: Record<TTransactionId, TBonusItem[]>
   limits: TBonusLimitState[]
+  thresholds: TBonusThresholdState[]
   unmatched: TUnmatchedIncome[]
 }
 
@@ -116,6 +158,9 @@ export type TBonusPlanInput = {
   programs: Record<string, TBonusProgram>
   terms: ByMonth<TBonusTerms>
   entries: TStoredBonusEntry[]
+  tags: ById<TTag>
+  /** Bonuses burn once their month is over. */
+  currentMonth: TISOMonth
 }
 
 export type TBonusPurchase = {
@@ -201,6 +246,26 @@ function evaluatePurchase(
   return { reason, categoryId, rate, value: applyRate(spent, rate, rounding) }
 }
 
+/** Purchases with an MCC count toward the threshold unless they are excepted.
+ * The rate does not matter, so months without rates are read too. */
+function countsAsSpending(
+  program: TBonusProgram,
+  { reason }: Pick<TBonusEvaluation, 'reason'>,
+  { account, date, mcc, names }: TBonusPurchase
+): boolean {
+  if (mcc === undefined || program.manual || reason === 'exception')
+    return false
+  return (
+    reason !== 'noRates' ||
+    !Object.values(program.exceptions).some(
+      rule =>
+        servesAccount(rule, account) &&
+        covers(rule, date) &&
+        (matchesPlace(rule, names) || hasMcc(rule.mcc, mcc))
+    )
+  )
+}
+
 function applyRate(spent: number, rate: number, rounding: TBonusRounding) {
   const { base, mode, step } = rounding
   // The nudge keeps values such as 2.9999999 on the intended side of a step.
@@ -211,17 +276,35 @@ function applyRate(spent: number, rate: number, rounding: TBonusRounding) {
   )
 }
 
+/** Codes that places keep, by the canonical name of the place. */
+export function getPlaceMccs(merchants: ById<TMerchant>): Map<string, number> {
+  const codes = new Map<string, number>()
+  Object.values(merchants).forEach(({ title, mcc }) => {
+    if (isMcc(mcc)) codes.set(normalizePayee(title), mcc)
+  })
+  return codes
+}
+
+/** The code of the purchase itself. A person's comment beats the bank. */
+export const getOwnMcc = (
+  transaction: Pick<TTransaction, 'comment' | 'mcc'>
+): number | undefined =>
+  getCommentMcc(transaction.comment) ??
+  (isMcc(transaction.mcc) ? transaction.mcc : undefined)
+
+/** A place can be linked, named in plain text, or stored twice under one name,
+ * and its code serves all of them. */
 function getPurchaseMcc(
-  transaction: Pick<TTransaction, 'comment' | 'mcc' | 'merchant'>,
-  merchants: ById<TMerchant>
+  transaction: Pick<TTransaction, 'comment' | 'mcc' | 'merchant' | 'payee'>,
+  merchants: ById<TMerchant>,
+  placeMccs: ReadonlyMap<string, number>
 ): number | undefined {
-  const merchant = transaction.merchant
-    ? merchants[transaction.merchant]
-    : undefined
-  return (
-    getCommentMcc(transaction.comment) ??
-    [transaction.mcc, merchant?.mcc].find(isMcc)
-  )
+  const own = getOwnMcc(transaction)
+  if (own !== undefined) return own
+  const { merchant, payee } = transaction
+  const linked = merchant ? merchants[merchant] : undefined
+  if (isMcc(linked?.mcc)) return linked.mcc
+  return placeMccs.get(normalizePayee(merchant ? linked?.title : payee))
 }
 
 export function buildBonusPlan(input: TBonusPlanInput): TBonusPlan {
@@ -229,7 +312,7 @@ export function buildBonusPlan(input: TBonusPlanInput): TBonusPlan {
   const items = collectPurchases(input)
   attachEntries(
     items,
-    entries.filter(entry => !entry.promo),
+    entries.filter(entry => !entry.promo && !entry.burn),
     input
   )
   items.push(...collectPromos(input))
@@ -244,10 +327,16 @@ export function buildBonusPlan(input: TBonusPlanInput): TBonusPlan {
 
   const linked = new Set(entries.flatMap(entry => entry.posting?.id ?? []))
   const loose = findLooseIncome(transactions, programs, linked)
+  const own = claimOwnIncome(items, programs, transactions, loose)
   items.forEach(item => {
     if (item.review) return
-    Object.assign(item, resolveStatus(item, programs, transactions, loose))
+    Object.assign(
+      item,
+      resolveStatus(item, programs, transactions, loose, own.get(item.id))
+    )
   })
+  const thresholds = getThresholds(items, input)
+  items.push(...collectBurns(items, thresholds, input))
 
   const byTransaction: TBonusPlan['byTransaction'] = {}
   items.forEach(item =>
@@ -260,6 +349,7 @@ export function buildBonusPlan(input: TBonusPlanInput): TBonusPlan {
     byId: Object.fromEntries(items.map(item => [item.id, item])),
     byTransaction,
     limits,
+    thresholds,
     unmatched: getUnmatchedIncome([...loose.values()].flat(), programs),
   }
 }
@@ -274,6 +364,7 @@ function collectPurchases(input: TBonusPlanInput): TBonusItem[] {
   const { accounts, transactions, merchants, programs, terms } = input
   const payouts = new Set(Object.values(programs).map(p => p.payout))
   const active = Object.entries(programs).filter(([, p]) => !p.archived)
+  const placeMccs = getPlaceMccs(merchants)
   const groups = new Map<
     string,
     { programId: string; parts: TTransaction[]; mcc?: number }
@@ -288,7 +379,7 @@ function collectPurchases(input: TBonusPlanInput): TBonusItem[] {
       if (getCommentMcc(tr.comment) === undefined) continue
     } else if (tr.income !== 0) continue
 
-    const mcc = getPurchaseMcc(tr, merchants)
+    const mcc = getPurchaseMcc(tr, merchants, placeMccs)
     for (const [programId, program] of active) {
       const served = program.manual
         ? matchesPlace(program.manual, getPurchaseNames(tr, merchants))
@@ -323,15 +414,16 @@ function collectPurchases(input: TBonusPlanInput): TBonusItem[] {
         : undefined
     const spent = roundBonus(parts.reduce((sum, tr) => sum + tr.outcome, 0))
     const program = programs[programId]
+    const purchase = {
+      account,
+      date: first.date,
+      names: getPurchaseNames(first, merchants),
+      mcc,
+      spent,
+    }
     const evaluation: TBonusEvaluation = program.manual
       ? { reason: 'manual' }
-      : evaluatePurchase(programId, program, terms[month], {
-          account,
-          date: first.date,
-          names: getPurchaseNames(first, merchants),
-          mcc,
-          spent,
-        })
+      : evaluatePurchase(programId, program, terms[month], purchase)
     return {
       ...evaluation,
       id: `${programId}:${transactionIds[0]}`,
@@ -346,6 +438,7 @@ function collectPurchases(input: TBonusPlanInput): TBonusItem[] {
       title: merchant?.title ?? first.payee ?? destination ?? '',
       mcc,
       spent,
+      counted: countsAsSpending(program, evaluation, purchase),
       cut: 0,
       skipLimit: false,
       amount: evaluation.value,
@@ -365,6 +458,11 @@ function attachEntries(
       itemByPurchase.set(`${item.programId}:${id}`, item)
     )
   )
+  // Without an accrual an entry still holds what a person decided.
+  const isLive = ({ posting }: TStoredBonusEntry) => {
+    const stored = posting && transactions[posting.id]
+    return !posting || (!!stored && !stored.deleted)
+  }
   for (const entry of entries) {
     const program = programs[entry.program]
     if (!program || program.archived) continue
@@ -373,14 +471,19 @@ function attachEntries(
       .find(Boolean)
     if (item) {
       if (item.entry) {
-        item.review = 'multiple'
-        item.status = 'review'
-        continue
+        // An accrual deleted in Zenmoney settles which of the two stays.
+        if (!isLive(entry)) continue
+        if (isLive(item.entry)) {
+          ;(item.extras ??= []).push(entry)
+          item.review = 'multiple'
+          item.status = 'review'
+          continue
+        }
       }
       item.entry = entry
       item.override = entry.override
       item.skipLimit = !!entry.skipLimit
-      if (entry.override !== undefined) item.amount = entry.override
+      item.amount = entry.override ?? item.value
       continue
     }
 
@@ -401,6 +504,7 @@ function attachEntries(
       merchantId: posting.merchant,
       title: posting.payee ?? '',
       spent: 0,
+      counted: false,
       reason: 'noCategory',
       cut: 0,
       skipLimit: true,
@@ -439,6 +543,7 @@ function collectPromos(input: TBonusPlanInput): TBonusItem[] {
         merchantId: merchant?.id ?? null,
         title: merchant?.title ?? purchase?.payee ?? '',
         spent: 0,
+        counted: false,
         reason: 'promo',
         cut: 0,
         override: entry.override,
@@ -449,6 +554,158 @@ function collectPromos(input: TBonusPlanInput): TBonusItem[] {
         promo,
       },
     ]
+  })
+}
+
+/** Zenmoney shows an income of an expense category as "Возврат: <category>".
+ * A person can also name a category that way. */
+const isRefundTag = (tag: TTag | undefined) =>
+  !!tag &&
+  (/^возврат\s*:/i.test(tag.title.trim()) ||
+    (tag.showOutcome && !tag.showIncome))
+
+/** Refunds lower the spending of the month they came in. Bonuses of returned
+ * purchases are corrected by a person. */
+function getRefunds(
+  programId: string,
+  month: TISOMonth,
+  input: TBonusPlanInput,
+  placeMccs: ReadonlyMap<string, number>
+): number {
+  const { transactions, merchants, programs, terms, tags } = input
+  const program = programs[programId]
+  return Object.values(transactions).reduce((sum, tr) => {
+    const { incomeAccount: account, date } = tr
+    if (tr.deleted || !(tr.income > 0) || tr.outcome > 0) return sum
+    if (!account || account !== tr.outcomeAccount) return sum
+    if (!program.accounts.includes(account)) return sum
+    if (toISOMonth(date) !== month) return sum
+    if (program.start && date < program.start) return sum
+    if (!isRefundTag(tags[tr.tag?.[0] ?? ''])) return sum
+    const refund = {
+      account,
+      date,
+      names: getPurchaseNames(tr, merchants),
+      mcc: getPurchaseMcc(tr, merchants, placeMccs),
+      spent: tr.income,
+    }
+    const evaluation = evaluatePurchase(
+      programId,
+      program,
+      terms[month],
+      refund
+    )
+    return countsAsSpending(program, evaluation, refund) ? sum + tr.income : sum
+  }, 0)
+}
+
+function getThresholds(
+  items: TBonusItem[],
+  input: TBonusPlanInput
+): TBonusThresholdState[] {
+  const { programs, terms, merchants, currentMonth } = input
+  const set = Object.entries(terms).flatMap(([key, { thresholds }]) =>
+    Object.entries(thresholds ?? {}).map(
+      ([programId, amount]) => [key as TISOMonth, programId, amount] as const
+    )
+  )
+  if (!set.length) return []
+  const placeMccs = getPlaceMccs(merchants)
+  return set.flatMap(([month, programId, amount]) => {
+    const program = programs[programId]
+    if (!program || program.archived || program.manual) return []
+    const purchases = items
+      .filter(
+        item =>
+          item.counted && item.programId === programId && item.month === month
+      )
+      .reduce((sum, item) => sum + item.spent, 0)
+    const spent = roundBonus(
+      purchases - getRefunds(programId, month, input, placeMccs)
+    )
+    const missed = month < currentMonth && spent < amount
+    return [{ programId, month, amount, spent, missed }]
+  })
+}
+
+/** What the purchase has put on the bonus account, or is about to. */
+function getAccrued(item: TBonusItem, program: TBonusProgram): number {
+  const { posting, review, status } = item
+  if (item.promo || status === 'cancel' || isBacklog(item)) return 0
+  if (review === 'deleted' || review === 'notEligible') return 0
+  if (posting && (review === 'edited' || item.amount === undefined))
+    return (posting.income - posting.outcome) / program.unitRate
+  return item.amount ?? 0
+}
+
+/** One expense per program and month. A stored one stays in the plan when the
+ * threshold is reached after all, so that it can be deleted. */
+function collectBurns(
+  items: TBonusItem[],
+  thresholds: TBonusThresholdState[],
+  { programs, entries, transactions }: TBonusPlanInput
+): TBonusItem[] {
+  const getId = (programId: string, month: TISOMonth) =>
+    `${programId}:burn:${month}`
+  const missed = new Set(
+    thresholds
+      .filter(state => state.missed)
+      .map(({ programId, month }) => getId(programId, month))
+  )
+  const stored = new Map(
+    entries
+      .filter(entry => entry.burn)
+      .map(entry => [getId(entry.program, entry.month), entry])
+  )
+  const months = new Map(
+    [
+      ...thresholds,
+      ...[...stored.values()].map(({ program, month }) => ({
+        programId: program,
+        month,
+      })),
+    ].map(({ programId, month }) => [
+      getId(programId, month),
+      { programId, month },
+    ])
+  )
+  return [...months].flatMap(([id, { programId, month }]) => {
+    const program = programs[programId]
+    if (!program || program.archived) return []
+    const entry = stored.get(id)
+    const accrued = items
+      .filter(item => item.programId === programId && item.month === month)
+      .reduce((sum, item) => sum + getAccrued(item, program), 0)
+    const burned = missed.has(id) ? (entry?.override ?? accrued) : 0
+    const item: TBonusItem = {
+      id,
+      programId,
+      account: null,
+      transactionIds: [],
+      date: toISODate(nextMonth(month)),
+      month,
+      created: 0,
+      merchantId: null,
+      title: '',
+      spent: 0,
+      counted: false,
+      reason: 'burn',
+      cut: 0,
+      override: entry?.override,
+      skipLimit: true,
+      amount: burned ? -roundBonus(burned) : 0,
+      status: 'none',
+      entry,
+      burn: true,
+    }
+    const own = entry?.posting
+      ? undefined
+      : findOwnPosting(id, transactions, program)
+    const resolved = {
+      ...item,
+      ...resolveStatus(item, programs, transactions, new Map(), own),
+    }
+    return resolved.status === 'none' ? [] : [resolved]
   })
 }
 
@@ -527,6 +784,69 @@ function findLooseIncome(
   return result
 }
 
+const accrualNamespace = '5b0a3f0e-6d0c-4c57-9d0e-2f3b7c1a8e64'
+const accrualIds = new Map<string, TTransactionId>()
+
+function getAccrualId(itemId: string, attempt: number): TTransactionId {
+  const name = `${itemId}#${attempt}`
+  let id = accrualIds.get(name)
+  if (!id) {
+    id = uuidv5(name, accrualNamespace) as TTransactionId
+    accrualIds.set(name, id)
+  }
+  return id
+}
+
+/** The same on every device, so that two of them cannot accrue one purchase
+ * twice. Zenmoney never revives a deleted ID, so each deletion moves on. */
+export function getFreeAccrualId(
+  itemId: string,
+  transactions: ById<TTransaction>
+): TTransactionId {
+  let attempt = 0
+  while (transactions[getAccrualId(itemId, attempt)]) attempt++
+  return getAccrualId(itemId, attempt)
+}
+
+function findOwnPosting(
+  itemId: string,
+  transactions: ById<TTransaction>,
+  program: TBonusProgram
+): TTransaction | undefined {
+  let attempt = 0
+  while (transactions[getAccrualId(itemId, attempt)]?.deleted) attempt++
+  const posting = transactions[getAccrualId(itemId, attempt)]
+  return posting?.incomeAccount === program.payout ? posting : undefined
+}
+
+/** Another device can overwrite the entry of an accrual, but the accrual still
+ * carries the ID of its purchase. Claims it before equal amounts are matched. */
+function claimOwnIncome(
+  items: TBonusItem[],
+  programs: Record<string, TBonusProgram>,
+  transactions: ById<TTransaction>,
+  loose: Map<string, TTransaction[]>
+): Map<string, TTransaction> {
+  const claimed = new Map<string, TTransaction>()
+  if (!loose.size) return claimed
+  const keys = new Map(
+    [...loose].flatMap(([key, list]) => list.map(tr => [tr.id, key] as const))
+  )
+  for (const item of items) {
+    if (item.review || item.entry?.posting) continue
+    const program = programs[item.programId]
+    const posting = findOwnPosting(item.id, transactions, program)
+    const key = posting && keys.get(posting.id)
+    if (!key) continue
+    claimed.set(item.id, posting)
+    loose.set(
+      key,
+      loose.get(key)!.filter(tr => tr !== posting)
+    )
+  }
+  return claimed
+}
+
 function getUnmatchedIncome(
   incomes: TTransaction[],
   programs: Record<string, TBonusProgram>
@@ -551,11 +871,18 @@ function getUnmatchedIncome(
     .sort((a, b) => b.transaction.date.localeCompare(a.transaction.date))
 }
 
+/** What a posting adds to the bonus account, or takes from it by a burn. */
+export const getPostedAmount = (
+  item: Pick<TBonusItem, 'burn'>,
+  { income, outcome }: Pick<TTransaction, 'income' | 'outcome'>
+) => roundBonus(item.burn ? outcome - income : income - outcome)
+
 function resolveStatus(
   item: TBonusItem,
   programs: Record<string, TBonusProgram>,
   transactions: ById<TTransaction>,
-  loose: Map<string, TTransaction[]>
+  loose: Map<string, TTransaction[]>,
+  own: TTransaction | undefined
 ): Partial<TBonusItem> {
   if (item.status === 'cancel') return {}
   const program = programs[item.programId]
@@ -563,7 +890,7 @@ function resolveStatus(
   const rubles =
     item.amount === undefined
       ? undefined
-      : toRubles(item.amount, program.unitRate)
+      : toRubles(Math.abs(item.amount), program.unitRate)
   const saved = item.entry?.posting
   if (saved) {
     const posting = transactions[saved.id]
@@ -575,17 +902,57 @@ function resolveStatus(
       posting.incomeAccount === saved.account &&
       posting.outcomeAccount === saved.account &&
       posting.date === saved.date &&
-      roundBonus(posting.income - posting.outcome) === saved.amount
+      getPostedAmount(item, posting) === saved.amount
     if (!intact) return { status: 'review', review: 'edited', posting }
     if (rubles === undefined) return { status: missing, posting }
     if (rubles === 0) return { status: 'cancel', posting }
     const same = rubles === saved.amount && item.date === saved.date
     return { status: same ? 'posted' : 'update', posting }
   }
-  if (rubles === undefined) return { status: missing }
+  if (rubles === undefined) return { status: missing, posting: own }
+  if (own) {
+    if (rubles === 0) return { status: 'cancel', posting: own }
+    const same = rubles === getPostedAmount(item, own) && item.date === own.date
+    return { status: same ? 'link' : 'update', posting: own }
+  }
   if (rubles === 0) return { status: 'none' }
   const twin = loose.get(incomeKey(program.payout, item.date, rubles))?.shift()
   return twin ? { status: 'link', posting: twin } : { status: 'create' }
+}
+
+export type TBareMcc = {
+  transaction: TTransaction
+  mcc: number
+  /** The digits look like a code, not like a year, a sum or a note. */
+  likely: boolean
+}
+
+/** Comments that consist of four digits, on the cards of programs. They count
+ * as codes only after a person has confirmed them. The latest go first. */
+export function getBareMccs(
+  transactions: ById<TTransaction>,
+  programs: Record<string, TBonusProgram>
+): TBareMcc[] {
+  const active = Object.values(programs).filter(p => !p.archived && !p.manual)
+  const cards = new Set(active.flatMap(program => program.accounts))
+  const payouts = new Set(Object.values(programs).map(p => p.payout))
+  return Object.values(transactions)
+    .flatMap((transaction): TBareMcc[] => {
+      const { deleted, comment, outcome } = transaction
+      const { outcomeAccount: from, incomeAccount: to } = transaction
+      if (deleted || !(outcome > 0) || !from || !cards.has(from)) return []
+      if (payouts.has(from) || (to && payouts.has(to))) return []
+      const mcc = getBareMcc(comment)
+      if (mcc === undefined) return []
+      const isYear = mcc >= 1900 && mcc < 2100
+      const likely = from === to && !isYear && mcc !== outcome
+      return [{ transaction, mcc, likely }]
+    })
+    .sort(
+      (a, b) =>
+        b.transaction.date.localeCompare(a.transaction.date) ||
+        b.transaction.created - a.transaction.created
+    )
 }
 
 export type TBonusQuote = TBonusEvaluation & {

@@ -61,6 +61,29 @@
 
   .mobile-navigation .navigation-action {
     flex: 1;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .mobile-navigation .navigation-action-tile {
+    width: 52px;
+    height: 32px;
+  }
+
+  .mobile-navigation .navigation-action-label {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-navigation [aria-current='page'] .navigation-action-label {
+    color: var(--color-ui-primary);
+    font-weight: 500;
   }
 
   .mobile-navigation-sync {

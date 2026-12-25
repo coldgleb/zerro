@@ -63,7 +63,9 @@ export function getBundleIntents(
 ): TBonusIntent[] {
   // Offers have their own ids and may share a purchase with its usual bonus.
   const getKeys = (id: string, entry: TBonusEntry) =>
-    entry.promo ? [id] : entry.purchases.map(id => `${entry.program}:${id}`)
+    entry.promo || entry.burn
+      ? [id]
+      : entry.purchases.map(id => `${entry.program}:${id}`)
   const known = new Set(
     rules.entries.flatMap(entry => getKeys(entry.id, entry))
   )
@@ -96,6 +98,8 @@ export function getBundleIntents(
         month,
         rates: replaceAll(stored.rates, next.rates),
         limits: replaceAll(stored.limits, next.limits),
+        // Bank documents rarely name a threshold, so a file never drops it.
+        ...(next.thresholds && { thresholds: next.thresholds }),
       }
     }),
     ...Object.entries(bundle.entries).map(([month, entries]): TBonusIntent => ({
@@ -138,12 +142,13 @@ function replaceAll<T>(
 }
 
 export const getTermsPrograms = (terms: TBonusTerms | undefined) => [
-  ...new Set(
-    [
+  ...new Set([
+    ...[
       ...Object.values(terms?.rates ?? {}),
       ...Object.values(terms?.limits ?? {}),
-    ].map(item => item.program)
-  ),
+    ].map(item => item.program),
+    ...Object.keys(terms?.thresholds ?? {}),
+  ]),
 ]
 
 function filterTerms(
@@ -156,10 +161,16 @@ function filterTerms(
     Object.fromEntries(
       Object.entries(items ?? {}).filter(([, item]) => test(item.program))
     )
-  return { rates: pick(terms?.rates), limits: pick(terms?.limits) }
+  return {
+    rates: pick(terms?.rates),
+    limits: pick(terms?.limits),
+    thresholds: Object.fromEntries(
+      Object.entries(terms?.thresholds ?? {}).filter(([id]) => test(id))
+    ),
+  }
 }
 
-/** Rates and limits of one month copied over another, for the given programs.
+/** Rates, limits and thresholds of one month copied over another, for the given programs.
  * Terms of other programs stay. */
 export function compileCopyTerms(
   { programs, terms }: Pick<TRules, 'programs' | 'terms'>,
@@ -171,11 +182,13 @@ export function compileCopyTerms(
   const test = (id: string) => programIds.includes(id)
   const stored = filterTerms(terms[to], test)
   const next = moveTerms(filterTerms(terms[from], test), to, programs, newId)
+  const thresholds = replaceAll(stored.thresholds, next.thresholds ?? {})
   return {
     type: 'bonuses.patchTerms',
     month: to,
     rates: replaceAll(stored.rates, next.rates),
     limits: replaceAll(stored.limits, next.limits),
+    ...(Object.keys(thresholds).length > 0 && { thresholds }),
   }
 }
 
@@ -211,7 +224,11 @@ function moveTerms(
         )
       )
     )
-  return { rates: move(terms.rates), limits: move(terms.limits) }
+  return {
+    ...terms,
+    rates: move(terms.rates),
+    limits: move(terms.limits),
+  }
 }
 
 /** The bank may replace the contents of a category from some day. Its terms

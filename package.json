@@ -17,7 +17,7 @@
     "test:related": "vitest related --run --reporter=agent --silent=passed-only",
     "lint:css": "stylelint \"src/**/*.css\" --max-warnings 0",
     "lint": "pnpm lint:css && pnpm lint:js",
-    "lint:js": "eslint src tools stories .storybook --max-warnings 0 --cache",
+    "lint:js": "eslint src server tools stories .storybook --max-warnings 0 --cache",
     "knip": "knip --dependencies",
     "knip:exports": "knip --exports --no-exit-code",
     "format": "node tools/format-tracked.mjs --write",

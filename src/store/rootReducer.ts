@@ -1,5 +1,6 @@
 import { combineReducers } from '@reduxjs/toolkit'
 
+import account from './account'
 import data from './data'
 import displayCurrency from './displayCurrency'
 import sync from './sync'
@@ -8,6 +9,7 @@ import view from './view'
 import history from './history'
 
 export const rootReducer = combineReducers({
+  account,
   data,
   sync,
   token,

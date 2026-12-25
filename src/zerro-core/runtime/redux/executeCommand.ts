@@ -1,5 +1,6 @@
 import { v1 as uuidv1 } from 'uuid'
 import { t } from 'i18next'
+import { accrualsToCheck } from '@/6-shared/localFlag'
 import { toast } from '@/6-shared/ui/kit/Toast'
 import type { AppDispatch, AppThunk, RootState } from '@/store'
 import {
@@ -16,6 +17,7 @@ import {
   type TCommandLabel,
 } from '../../internal/operations/materialization'
 import { type TCompiled, type TCoreContext } from '../../types'
+import { getBonusOperations } from './bonusSettlement'
 import { selectData } from './state'
 import { applyOutboxCommand, replayOutbox } from '../../replica'
 import type { TDataStore } from '../../internal/domain/zenmoney/model/store'
@@ -84,16 +86,25 @@ function appendCommand(
   { allowHistory = false, label }: TExecuteOptions = {}
 ): boolean {
   const data = selectData(state, allowHistory ? 'live' : 'displayed')
-  const command = prepareCommand(
-    data,
-    compiled.operations,
-    coreContext.now(),
-    label
-  )
+  const issuedAt = coreContext.now()
+  const command = prepareCommand(data, compiled.operations, issuedAt, label)
   const materialized = materializeCommand(data, command)
   if (!Object.keys(materialized).length) return false
 
-  dispatch(appendClientCommand(command))
+  // A restore brings back a whole state together with its accruals.
+  const accruals = allowHistory
+    ? []
+    : getBonusOperations(data, materialized, coreContext)
+  if (accruals.length || label?.verb === 'bonuses-accrued')
+    accrualsToCheck.set(true)
+  const operations = [...compiled.operations, ...accruals]
+  dispatch(
+    appendClientCommand(
+      accruals.length
+        ? prepareCommand(data, operations, issuedAt, label)
+        : command
+    )
+  )
   return true
 }
 

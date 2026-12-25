@@ -8,9 +8,8 @@ import { i18n } from '@/6-shared/localization'
 import { tokenStorage } from '@/6-shared/api/tokenStorage'
 import { convertDiff } from '@/6-shared/api/zm-adapter'
 
-const { clearLocalDataMock, authorizeMock, refreshMock } = vi.hoisted(() => ({
+const { clearLocalDataMock, refreshMock } = vi.hoisted(() => ({
   clearLocalDataMock: vi.fn().mockResolvedValue(undefined),
-  authorizeMock: vi.fn(),
   refreshMock: vi.fn(),
 }))
 
@@ -19,7 +18,9 @@ vi.mock('./localData', () => ({
 }))
 
 vi.mock('@/6-shared/api/zenmoney', () => ({
-  zenmoney: { authorize: authorizeMock, fakeToken: 'fake_token' },
+  zenmoney: {
+    fakeToken: 'fake_token',
+  },
 }))
 vi.mock('@/4-features/sync', () => ({
   refreshData: () => refreshMock,
@@ -31,9 +32,9 @@ beforeEach(() => {
   tokenStorage.clear()
 })
 
-import { loadBackup, loadDemoData, logIn, logOut } from './authorization'
+import { loadBackup, loadDemoData, resetSession } from './authorization'
 
-describe('logOut', () => {
+describe('resetSession', () => {
   it('clears transient views', async () => {
     const store = configureStore({ reducer: { token, view } })
     store.dispatch(
@@ -47,7 +48,7 @@ describe('logOut', () => {
       })
     )
 
-    await (store.dispatch as any)(logOut())
+    await (store.dispatch as any)(resetSession())
 
     expect(store.getState().view.transactionsPage).toEqual({
       query: { clauses: [] },
@@ -58,46 +59,6 @@ describe('logOut', () => {
       summary: {},
     })
     expect(clearLocalDataMock).toHaveBeenCalledOnce()
-  })
-})
-
-describe('logIn', () => {
-  it.each(['ru', 'app'] as const)(
-    'starts %s authorization synchronously and clears data only after success',
-    async endpoint => {
-      let completeAuth!: (token: string) => void
-      authorizeMock.mockReturnValue(
-        new Promise<string>(resolve => {
-          completeAuth = resolve
-        })
-      )
-      let finishCleanup!: () => void
-      clearLocalDataMock.mockReturnValueOnce(
-        new Promise<void>(resolve => {
-          finishCleanup = resolve
-        })
-      )
-      const store = configureStore({ reducer: { token, view } })
-      const pending = (store.dispatch as any)(logIn(endpoint))
-      expect(authorizeMock).toHaveBeenCalledWith(endpoint)
-      expect(clearLocalDataMock).not.toHaveBeenCalled()
-      completeAuth('test-token')
-      await vi.waitFor(() => expect(clearLocalDataMock).toHaveBeenCalledOnce())
-      expect(store.getState().token).not.toBe('test-token')
-      expect(refreshMock).not.toHaveBeenCalled()
-      finishCleanup()
-      await pending
-      expect(store.getState().token).toBe('test-token')
-      expect(refreshMock).toHaveBeenCalledOnce()
-    }
-  )
-
-  it('does not clear local data when authorization is blocked or cancelled', async () => {
-    authorizeMock.mockResolvedValue(null)
-    const store = configureStore({ reducer: { token, view } })
-    await (store.dispatch as any)(logIn('ru'))
-    expect(clearLocalDataMock).not.toHaveBeenCalled()
-    expect(refreshMock).not.toHaveBeenCalled()
   })
 })
 
@@ -144,7 +105,7 @@ describe('loadDemoData', () => {
       },
     })
     expect(reloaded.getState().displayCurrency).toBe('EUR')
-    await (reloaded.dispatch as any)(logOut())
+    await (reloaded.dispatch as any)(resetSession())
     expect(reloaded.getState().displayCurrency).toBe('USD')
     expect(configureStore({ reducer }).getState().displayCurrency).toBe('USD')
   })
@@ -172,7 +133,7 @@ describe('loadBackup', () => {
     store.dispatch(setSavedCurrency('USD') as any)
     await (store.dispatch as any)(loadDemoData())
     store.dispatch(setSavedCurrency('EUR') as any)
-    await (store.dispatch as any)(logOut())
+    await (store.dispatch as any)(resetSession())
 
     const { makeDemoDiff } = await import('@/zerro-core/demo')
     const file = new File(

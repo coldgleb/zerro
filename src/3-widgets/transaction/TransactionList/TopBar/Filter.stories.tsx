@@ -551,7 +551,10 @@ export const MerchantSelection: Story = {
     await expect(input).toHaveFocus()
     const merchant = body
       .getAllByRole('option')
-      .find(option => option.textContent !== 'No merchant')!
+      .find(
+        ({ textContent }) =>
+          textContent !== 'No merchant' && textContent !== 'Place not created'
+      )!
     const name = merchant.textContent!
     await userEvent.click(merchant)
     await userEvent.click(body.getByRole('option', { name: 'No merchant' }))

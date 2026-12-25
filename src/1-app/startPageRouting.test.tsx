@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeStoryStore } from 'stories/fixtures/storyStore'
+import { setSignedIn } from '@/store/account'
 import { setToken } from '@/store/token'
 import { safeLocalStorage } from '@/6-shared/api/browserStorage'
 import { setStartPage } from '@/6-shared/startPage'
@@ -22,13 +23,15 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   safeLocalStorage.removeItem('startPage')
+  safeLocalStorage.removeItem('zerro_signed_in')
   history.replaceState(null, '', '/')
 })
 
-function openPage(path: string, signedIn = true) {
+function openPage(path: string, signedIn = true, token = signedIn) {
   history.replaceState(null, '', path)
   const store = makeStoryStore()
-  if (signedIn) store.dispatch(setToken('test-token'))
+  if (signedIn) store.dispatch(setSignedIn(true))
+  if (token) store.dispatch(setToken('test-token'))
   render(
     <Provider store={store}>
       <App />
@@ -73,6 +76,18 @@ it('requires sign-in before opening the saved start page', async () => {
   openPage('/?source=pwa', false)
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible()
   expect(location.pathname).toBe('/')
+})
+
+it('asks a signed-in owner for a missing token', async () => {
+  openPage('/transactions', true, false)
+  expect(
+    await screen.findByRole('heading', { name: /Zenmoney|Дзен-мани/ })
+  ).toBeVisible()
+})
+
+it('hides local data until its owner signs in', async () => {
+  openPage('/transactions', false, true)
+  expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
 
 it('still opens when browser storage is unavailable', async () => {

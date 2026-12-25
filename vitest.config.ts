@@ -8,7 +8,11 @@ export default mergeConfig(
       globals: true,
       environment: 'happy-dom',
       pool: 'threads',
-      include: ['src/**/*.{test,spec}.{ts,tsx}', 'tools/**/*.test.ts'],
+      include: [
+        'src/**/*.{test,spec}.{ts,tsx}',
+        'tools/**/*.test.ts',
+        'server/**/*.test.ts',
+      ],
     },
   })
 )

@@ -10,12 +10,11 @@ import { NightsStayIcon, WbSunnyIcon } from '@/6-shared/ui/Icons'
 import { useColorScheme } from '@/6-shared/ui/theme'
 import { toast } from '@/6-shared/ui/kit/Toast'
 
-import { useAppDispatch } from '@/store'
-import { loadBackup, loadDemoData, logIn } from '@/4-features/authorization'
+import { useAppDispatch, useAppSelector } from '@/store'
+import { loadBackup, loadDemoData } from '@/4-features/authorization'
+import { getToken } from '@/store/token'
 
-import { cn } from '@/6-shared/ui/shadcn/utils'
-import { hasOAuth } from '@/6-shared/config'
-import { TokenLogin } from './TokenLogin'
+import { LoginForm } from './LoginForm'
 import { CurrencyBackground } from './CurrencyBackground/CurrencyBackground'
 import './Auth.css'
 
@@ -26,7 +25,7 @@ zenmoney.processAuthCode()
 
 export default function Auth() {
   const dispatch = useAppDispatch()
-  const { t, i18n } = useTranslation()
+  const { t, i18n } = useTranslation(['common', 'settings'])
   const aboutPath = useAboutPath()
   const theme = useColorScheme()
   const russian = (i18n.resolvedLanguage || i18n.language).startsWith('ru')
@@ -38,7 +37,11 @@ export default function Auth() {
     const timer = setTimeout(() => setLogoIn(true), 300)
     return () => clearTimeout(timer)
   }, [])
-  const parseFiles = (fileList: FileList) => dispatch(loadBackup(fileList[0]))
+  // Data waiting for its owner to sign in must not mix with a demo or a backup.
+  const locked = useAppSelector(state => !!getToken(state))
+  const parseFiles = (fileList: FileList) => {
+    if (!locked) dispatch(loadBackup(fileList[0]))
+  }
 
   return (
     <main
@@ -107,32 +110,22 @@ export default function Auth() {
           </h1>
 
           <div className="auth-reveal mt-14 w-full" style={reveal(2000)}>
-            <TokenLogin endpoint={russian ? 'ru' : 'app'} />
+            <LoginForm />
           </div>
           <div
-            className={cn(
-              'auth-reveal mt-6 flex flex-wrap items-center gap-3',
-              // Align the text of a borderless first button.
-              !hasOAuth && '-ml-6'
-            )}
+            // Align the text of the borderless button.
+            className="auth-reveal mt-6 -ml-6"
             style={reveal(2000)}
           >
-            {hasOAuth && (
+            {!locked && (
               <Button
-                variant="primary"
+                variant="ghost"
                 size="lg"
-                onClick={() => dispatch(logIn(russian ? 'ru' : 'app'))}
+                onClick={() => dispatch(loadDemoData())}
               >
-                {t('btnLogin')}
+                {t('btnDemoMode')}
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="lg"
-              onClick={() => dispatch(loadDemoData())}
-            >
-              {t('btnDemoMode')}
-            </Button>
           </div>
         </section>
         <footer

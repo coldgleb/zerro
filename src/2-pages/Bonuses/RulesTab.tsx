@@ -1,32 +1,38 @@
 import { useId, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'react-redux'
-import { v1 as uuid } from 'uuid'
+import { Amount } from '@/6-shared/ui/Amount'
 import { formatDate, nextMonth, toISOMonth } from '@/6-shared/helpers/date'
 import type { TISOMonth } from '@/6-shared/types'
 import { useAsk } from '@/6-shared/overlays'
-import { AddIcon, ChevronRightIcon, EditIcon } from '@/6-shared/ui/Icons'
+import { AddIcon, ChevronRightIcon, MoreHorizIcon } from '@/6-shared/ui/Icons'
 import { Button, IconButton } from '@/6-shared/ui/kit/Button'
 import { Confirm } from '@/6-shared/ui/kit/Confirm'
 import { ListRowButton, ListRowHeader } from '@/6-shared/ui/kit/ListRow'
+import { Menu, type MenuItem } from '@/6-shared/ui/kit/Menu'
 import { toast } from '@/6-shared/ui/kit/Toast'
 import { cn } from '@/6-shared/ui/shadcn/utils'
 import { BonusAmount } from '@/3-widgets/bonus/BonusAmount'
+import { ProgramIcon } from '@/3-widgets/bonus/ProgramIcon'
+import { compareProgramKinds } from '@/3-widgets/bonus/programOrder'
 import { formatRate } from '@/3-widgets/bonus/useBonusText'
 import {
   downloadRules,
   importRules,
   previewRules,
 } from '@/4-features/bonuses/rulesFile'
-import { useAppCommand, useAppDispatch, type RootState } from '@/store'
+import { useAppDispatch, type RootState } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { Card, EmptyText } from './Card'
+import { CardPageDialog } from './CardPageDialog'
 import { ExceptionsDialog, mergeMatchers } from './ExceptionsDialog'
 import { LimitDialog } from './LimitDialog'
+import { ThresholdDialog } from './ThresholdDialog'
 import { PasteRulesDialog } from './PasteRulesDialog'
 import { ProgramDialog } from './ProgramDialog'
 import { RuleDialog } from './RuleDialog'
-import { useLimitName } from './useLimitName'
+import { useCopyTerms } from './useCopyTerms'
+import { useLimitName, useRuleScope } from './useLimitName'
 
 export function RulesTab(props: {
   month: TISOMonth
@@ -42,6 +48,7 @@ export function RulesTab(props: {
   const sorted = Object.entries(programs).sort(
     ([, a], [, b]) =>
       Number(!!a.archived) - Number(!!b.archived) ||
+      compareProgramKinds(a, b) ||
       a.name.localeCompare(b.name)
   )
   const withTerms = core.bonuses
@@ -57,14 +64,9 @@ export function RulesTab(props: {
       )}
       <Card>
         <div className="flex flex-wrap gap-2 px-4 py-2">
-          <Button size="sm" onClick={() => void ask(<ProgramDialog />)}>
-            <AddIcon data-icon="inline-start" />
-            {t('addProgram')}
-          </Button>
           {withTerms.length > 0 && (
             <Button
               size="sm"
-              variant="secondary"
               onClick={async () => {
                 if (await copyTerms(withTerms)) onMonth(next)
               }}
@@ -72,74 +74,39 @@ export function RulesTab(props: {
               {t('copyAllTerms', { month: formatDate(next, 'LLLL') })}
             </Button>
           )}
+          <Button
+            size="sm"
+            variant={withTerms.length > 0 ? 'secondary' : 'primary'}
+            onClick={() => void ask(<ProgramDialog />)}
+          >
+            <AddIcon data-icon="inline-start" />
+            {t('addProgram')}
+          </Button>
           <RulesFileButtons canExport={sorted.length > 0} />
         </div>
       </Card>
-      {sorted.map(([id, program]) => (
-        <ProgramCard
-          key={id}
-          id={id}
-          program={program}
-          month={month}
-          startOpen={sorted.length === 1}
-        />
-      ))}
+      <div className="grid items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(400px,1fr))] md:gap-2">
+        {sorted.map(([id, program]) => (
+          <ProgramCard key={id} id={id} program={program} month={month} />
+        ))}
+      </div>
     </>
   )
-}
-
-/** Copies the terms of the given programs to the next month. */
-function useCopyTerms(month: TISOMonth) {
-  const { t } = useTranslation('bonuses')
-  const ask = useAsk()
-  const programs = core.bonuses.usePrograms()
-  const terms = core.bonuses.useTerms()
-  const patchRules = useAppCommand(core.bonuses.patchRules)
-
-  return async (programIds: string[]): Promise<boolean> => {
-    const next = toISOMonth(nextMonth(month))
-    const replaced = core.bonuses
-      .getTermsPrograms(terms[next])
-      .filter(id => programIds.includes(id) && programs[id])
-    if (replaced.length) {
-      const confirmed = await ask<boolean>(
-        <Confirm
-          title={t('replaceTerms')}
-          description={t('replaceTermsDetails', {
-            month: formatDate(next, 'LLLL'),
-            programs: replaced.map(id => programs[id].name).join(', '),
-          })}
-          okText={t('replace')}
-        />
-      )
-      if (!confirmed) return false
-    }
-    const { status } = patchRules([
-      core.bonuses.getCopyIntent(
-        { programs, terms },
-        month,
-        next,
-        programIds,
-        uuid
-      ),
-    ])
-    return status !== 'blocked'
-  }
 }
 
 function ProgramCard(props: {
   id: string
   program: core.bonuses.TBonusProgram
   month: TISOMonth
-  startOpen: boolean
 }) {
-  const { id, program, month, startOpen } = props
-  const [open, setOpen] = useState(startOpen)
+  const { id, program, month } = props
+  const [open, setOpen] = useState(false)
   const contentId = useId()
   const { t } = useTranslation('bonuses')
   const ask = useAsk()
   const terms = core.bonuses.useTerms()[month]
   const limitName = useLimitName()
+  const getScope = useRuleScope()
   const copyTerms = useCopyTerms(month)
   const nextName = formatDate(toISOMonth(nextMonth(month)), 'LLLL')
   const rates = Object.values(terms?.rates ?? {}).filter(
@@ -170,11 +137,92 @@ function ProgramCard(props: {
         topRate(b) - topRate(a) ||
         left.name.localeCompare(right.name)
     )
+  const earning = categories.filter(([categoryId]) => topRate(categoryId) > 0)
+  const summary = program.manual
+    ? [t('manualProgram')]
+    : earning.map(([key, { name }]) => `${formatRate(topRate(key))} ${name}`)
+  const categoryIds = new Set(categories.map(([categoryId]) => categoryId))
+  // The limits of a category stand under it, the others in their own section.
+  const otherLimits = limits.filter(
+    ([, limit]) => !limit.category || !categoryIds.has(limit.category)
+  )
+  const editLimit = (limitId: string) =>
+    void ask(<LimitDialog programId={id} limitId={limitId} month={month} />)
+  const threshold = terms?.thresholds?.[id]
+  const editThreshold = () =>
+    void ask(<ThresholdDialog programId={id} month={month} />)
   const exceptions = Object.values(program.exceptions).filter(rule =>
     core.bonuses.isInMonth(rule, month)
   )
   const editExceptions = () =>
     void ask(<ExceptionsDialog programId={id} month={month} />)
+
+  const menuLabel = t('programActions', { name: program.name })
+  const settings: MenuItem = {
+    id: 'settings',
+    label: t('programSettings'),
+    onSelect: () => void ask(<ProgramDialog id={id} />),
+  }
+  const actions: MenuItem[] = program.manual
+    ? [settings]
+    : [
+        {
+          id: 'category',
+          label: t('addCategory'),
+          onSelect: () => void ask(<RuleDialog programId={id} month={month} />),
+        },
+        {
+          id: 'limit',
+          label: t('addLimit'),
+          onSelect: () =>
+            void ask(<LimitDialog programId={id} month={month} />),
+        },
+        { id: 'threshold', label: t('threshold'), onSelect: editThreshold },
+        ...(exceptions.length
+          ? []
+          : [
+              {
+                id: 'exceptions',
+                label: t('addExceptions'),
+                onSelect: editExceptions,
+              },
+            ]),
+        { id: 'compare-line', type: 'separator' },
+        {
+          id: 'compare',
+          label: t('compareCardPage'),
+          onSelect: () => void compareCardPage(),
+        },
+        ...(rates.length + limits.length > 0 || threshold !== undefined
+          ? [
+              {
+                id: 'copy',
+                label: t('copyTerms', { month: nextName }),
+                onSelect: () => void copyToNextMonth(),
+              },
+            ]
+          : []),
+        { id: 'settings-line', type: 'separator' },
+        settings,
+      ]
+
+  async function compareCardPage() {
+    const applied = await ask<number>(
+      <CardPageDialog programId={id} month={month} />
+    )
+    if (applied)
+      toast.add({
+        type: 'success',
+        title: t('cardPageApplied', { name: program.name }),
+      })
+  }
+  async function copyToNextMonth() {
+    if (await copyTerms([id]))
+      toast.add({
+        type: 'success',
+        title: t('termsCopied', { name: program.name, month: nextName }),
+      })
+  }
 
   return (
     <Card
@@ -183,16 +231,19 @@ function ProgramCard(props: {
           type="button"
           aria-expanded={open}
           aria-controls={contentId}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-ui-control-inner border-0 bg-transparent p-0 py-2 text-left text-inherit [font:inherit] focusable"
+          className="flex w-full cursor-pointer items-start gap-2 rounded-ui-control-inner border-0 bg-transparent p-0 py-2 text-left text-inherit [font:inherit] focusable"
           onClick={() => setOpen(!open)}
         >
           <ChevronRightIcon
             className={cn(
-              'shrink-0 text-ui-secondary transition-transform motion-reduce:transition-none',
+              'mt-0.5 shrink-0 text-ui-secondary transition-transform motion-reduce:transition-none',
               open && 'rotate-90'
             )}
           />
-          <span>
+          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center *:size-5">
+            <ProgramIcon program={program} />
+          </span>
+          <span className="min-w-0">
             {program.name}
             {program.archived && (
               <span className="font-normal text-ui-secondary">
@@ -200,73 +251,29 @@ function ProgramCard(props: {
                 {t('archived')}
               </span>
             )}
+            {!open &&
+              summary.map(line => (
+                <span
+                  key={line}
+                  className="block text-ui-14 font-normal text-ui-secondary"
+                >
+                  {line}
+                </span>
+              ))}
           </span>
         </button>
       }
       actions={
         <>
-          {open && (
-            <div className="flex flex-wrap gap-1 max-md:order-last max-md:-ml-2 max-md:w-full">
-              <Button
-                size="sm"
-                variant="ghost"
-                muted
-                onClick={() =>
-                  void ask(<RuleDialog programId={id} month={month} />)
-                }
-              >
-                {t('addCategory')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                muted
-                onClick={() =>
-                  void ask(<LimitDialog programId={id} month={month} />)
-                }
-              >
-                {t('addLimit')}
-              </Button>
-              {!exceptions.length && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  muted
-                  onClick={editExceptions}
-                >
-                  {t('addExceptions')}
-                </Button>
-              )}
-              {rates.length + limits.length > 0 && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  muted
-                  onClick={async () => {
-                    if (await copyTerms([id]))
-                      toast.add({
-                        type: 'success',
-                        title: t('termsCopied', {
-                          name: program.name,
-                          month: nextName,
-                        }),
-                      })
-                  }}
-                >
-                  {t('copyTerms', { month: nextName })}
-                </Button>
-              )}
-            </div>
-          )}
-          <IconButton
-            label={t('editProgram', { name: program.name })}
-            variant="ghost"
-            muted
-            size="sm"
-            onClick={() => void ask(<ProgramDialog id={id} />)}
-          >
-            <EditIcon />
-          </IconButton>
+          <Menu
+            label={menuLabel}
+            items={actions}
+            trigger={
+              <IconButton label={menuLabel} variant="ghost" muted size="sm">
+                <MoreHorizIcon />
+              </IconButton>
+            }
+          />
         </>
       }
     >
@@ -281,60 +288,100 @@ function ProgramCard(props: {
         )}
         {open && !program.manual && (
           <>
-            <ListRowHeader>
-              {t('categoriesAndRates', { month: formatDate(month, 'LLLL') })}
-            </ListRowHeader>
             {categories.map(([categoryId, category]) => {
               const rate = topRate(categoryId)
               return (
-                <ListRowButton
-                  key={categoryId}
-                  description={
-                    <span className="line-clamp-2">
-                      {category.base ? t('baseCategory') : describe(category)}
-                    </span>
-                  }
-                  end={rate < 0 ? t('noRate') : formatRate(rate)}
-                  onClick={() =>
-                    void ask(
-                      <RuleDialog
-                        programId={id}
-                        ruleId={categoryId}
-                        month={month}
-                      />
-                    )
-                  }
-                >
-                  {category.name}
-                </ListRowButton>
+                <div key={categoryId}>
+                  <ListRowButton
+                    description={
+                      category.base ? t('baseCategory') : describe(category)
+                    }
+                    end={
+                      rate < 0 ? (
+                        t('noRate')
+                      ) : (
+                        <span
+                          className={cn(
+                            'text-ui-primary tabular-nums',
+                            rate > 0 &&
+                              !category.base &&
+                              'font-medium text-ui-success'
+                          )}
+                        >
+                          {formatRate(rate)}
+                        </span>
+                      )
+                    }
+                    onClick={() =>
+                      void ask(
+                        <RuleDialog
+                          programId={id}
+                          ruleId={categoryId}
+                          month={month}
+                        />
+                      )
+                    }
+                  >
+                    {category.name}
+                  </ListRowButton>
+                  {limits
+                    .filter(([, limit]) => limit.category === categoryId)
+                    .map(([limitId, { account, from, to, amount }]) => (
+                      <ListRowButton
+                        key={limitId}
+                        size="sm"
+                        className="-mt-2 min-h-0 px-4 py-1.5 text-ui-14 text-ui-secondary"
+                        end={<BonusAmount value={amount} unit={program.unit} />}
+                        onClick={() => editLimit(limitId)}
+                      >
+                        {[
+                          t('limit'),
+                          getScope({
+                            ...(account && { accounts: [account] }),
+                            from,
+                            to,
+                          }),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </ListRowButton>
+                    ))}
+                </div>
               )
             })}
             {exceptions.length > 0 && (
               <ListRowButton
-                description={
-                  <span className="line-clamp-2">
-                    {describe(mergeMatchers(exceptions))}
-                  </span>
-                }
+                description={describe(mergeMatchers(exceptions))}
                 onClick={editExceptions}
               >
                 {t('exceptions')}
               </ListRowButton>
             )}
-            {limits.length > 0 && <ListRowHeader>{t('limits')}</ListRowHeader>}
-            {limits.map(([limitId, limit]) => (
+            {threshold !== undefined && (
+              <ListRowButton
+                description={t('thresholdHint')}
+                end={
+                  <Amount
+                    value={threshold}
+                    currency="RUB"
+                    decimals="ifAny"
+                    noShade
+                    className="whitespace-nowrap text-ui-primary tabular-nums"
+                  />
+                }
+                onClick={editThreshold}
+              >
+                {t('threshold')}
+              </ListRowButton>
+            )}
+            {otherLimits.length > 0 && (
+              <ListRowHeader>{t('limits')}</ListRowHeader>
+            )}
+            {otherLimits.map(([limitId, limit]) => (
               <ListRowButton
                 key={limitId}
                 end={<BonusAmount value={limit.amount} unit={program.unit} />}
-                onClick={() =>
-                  void ask(
-                    <LimitDialog
-                      programId={id}
-                      limitId={limitId}
-                      month={month}
-                    />
-                  )
-                }
+                onClick={() => editLimit(limitId)}
               >
                 {limitName(limit)}
               </ListRowButton>
@@ -395,6 +442,12 @@ function RulesFileButtons({ canExport }: { canExport: boolean }) {
       toast.add({ type: 'success', title: t('imported') })
   }
 
+  const chooseFile = () => input.current?.click()
+  const paste = async () => {
+    const text = await ask<string>(<PasteRulesDialog />)
+    if (text) await load(text)
+  }
+
   return (
     <>
       <input
@@ -405,31 +458,43 @@ function RulesFileButtons({ canExport }: { canExport: boolean }) {
         aria-label={t('importRules')}
         onChange={readFile}
       />
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={() => input.current?.click()}
-      >
-        {t('importRules')}
-      </Button>
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={async () => {
-          const text = await ask<string>(<PasteRulesDialog />)
-          if (text) await load(text)
-        }}
-      >
-        {t('pasteRules')}
-      </Button>
-      {canExport && (
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => dispatch(downloadRules)}
-        >
-          {t('exportRules')}
-        </Button>
+      {canExport ? (
+        <Menu
+          label={t('rulesFile')}
+          items={[
+            { id: 'import', label: t('importRules'), onSelect: chooseFile },
+            {
+              id: 'paste',
+              label: t('pasteRules'),
+              onSelect: () => void paste(),
+            },
+            {
+              id: 'export',
+              label: t('exportRules'),
+              onSelect: () => void dispatch(downloadRules),
+            },
+          ]}
+          trigger={
+            <IconButton
+              label={t('rulesFile')}
+              variant="ghost"
+              muted
+              size="sm"
+              className="ml-auto"
+            >
+              <MoreHorizIcon />
+            </IconButton>
+          }
+        />
+      ) : (
+        <>
+          <Button size="sm" variant="secondary" onClick={chooseFile}>
+            {t('importRules')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={paste}>
+            {t('pasteRules')}
+          </Button>
+        </>
       )}
     </>
   )

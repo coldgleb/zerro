@@ -18,7 +18,7 @@ export class DiffRequestError extends Error {
 export async function fetchDiff(
   token: TToken,
   preference: EndpointPreference,
-  diff: TZmDiff = { serverTimestamp: 0 }
+  diff: TZmDiff & Pick<TZmRequest, 'forceFetch'> = { serverTimestamp: 0 }
 ) {
   if (!token) throw Error('No token')
 

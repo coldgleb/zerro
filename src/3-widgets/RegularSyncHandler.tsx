@@ -1,6 +1,7 @@
 import type { FC } from 'react'
 import { useCallback, useEffect, useRef } from 'react'
 import { getLoginState } from '@/store/token'
+import { checkAccount } from '@/4-features/account'
 import { refreshData } from '@/4-features/sync'
 import { getLastSyncTime, getPersistenceWarning } from '@/store/data'
 import { selectIsSyncPending } from '@/store/sync'
@@ -65,6 +66,8 @@ export const RegularSyncHandler: FC = () => {
     let timer: ReturnType<typeof setInterval>
     async function init() {
       await dispatch(loadLocalData())
+      // Needs the local data, but must not hold up work without a connection.
+      void dispatch(checkAccount())
       syncRef.current()
       timer = setInterval(() => syncRef.current(), CHECK_INTERVAL)
     }

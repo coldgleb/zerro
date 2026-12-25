@@ -13,6 +13,7 @@ const mccRange = z
   .tuple([mccCode, mccCode])
   .refine(([from, to]) => from <= to, 'Invalid MCC range')
 const day = z.iso.date()
+const threshold = z.number().finite().positive()
 
 const bonusRoundingSchema = z
   .object({
@@ -107,6 +108,9 @@ export const bonusTermsSchema = z
   .object({
     rates: z.record(id, bonusRateSchema),
     limits: z.record(id, bonusLimitSchema),
+    /** Rubles to spend in the month by program. Below that the bank pays no
+     * bonuses for purchases. */
+    thresholds: z.record(id, threshold).optional(),
   })
   .strict()
 export type TBonusTerms = z.infer<typeof bonusTermsSchema>
@@ -124,6 +128,9 @@ export const bonusEntrySchema = z
       .object({ date: day, name: z.string().min(1).optional() })
       .strict()
       .optional(),
+    /** Bonuses of the whole month that burned below the spending threshold.
+     * The posting is an expense, and its amount is stored without a sign. */
+    burn: z.literal(true).optional(),
     /** Accrual as last confirmed here, to notice edits made elsewhere. */
     posting: z
       .object({ id, account: id, amount, date: day })
@@ -133,7 +140,9 @@ export const bonusEntrySchema = z
   .strict()
   .refine(
     entry =>
-      entry.promo ? entry.override !== undefined : entry.purchases.length > 0,
+      entry.promo
+        ? entry.override !== undefined
+        : !!entry.burn || entry.purchases.length > 0,
     'An entry needs a purchase or an offer amount'
   )
 export type TBonusEntry = z.infer<typeof bonusEntrySchema>
@@ -160,6 +169,7 @@ export const bonusIntentSchemas = [
       month,
       rates: z.record(id, bonusRateSchema.nullable()).optional(),
       limits: z.record(id, bonusLimitSchema.nullable()).optional(),
+      thresholds: z.record(id, threshold.nullable()).optional(),
     })
     .strict(),
   z

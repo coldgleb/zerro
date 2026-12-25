@@ -21,7 +21,5 @@ export function createLocalFlag(key: string) {
 }
 
 export const showBudget = createLocalFlag('showBudget')
-/** Rules can be checked for weeks before the first accrual is written. */
-export const bonusAccruals = createLocalFlag('bonusAccruals')
 /** Set by an accrual until its records are read back from the server. */
 export const accrualsToCheck = createLocalFlag('accrualsToCheck')

@@ -232,7 +232,7 @@ const TransactionEditor = ({
   const editCategory = useEditCategory()
   const narrow = useBottomSheetLayout()
   const id = tr?.id ?? ''
-  const { t } = useTranslation('transaction')
+  const { t } = useTranslation(['transaction', 'entitySettings'])
   const createPosting = useAppCommand(core.transactions.createPosting)
   const createTransfer = useAppCommand(core.transactions.createTransfer)
   const [startedAt] = useState(Date.now)
@@ -671,7 +671,7 @@ const TransactionEditor = ({
                     }
                     aria-label={
                       marks.amount
-                        ? `${t('amount')}: ${t(`issue_${marks.amount}`)}`
+                        ? `${t('amount')}: ${t('issue_amount')}`
                         : undefined
                     }
                     invalid={!!marks.amount}
@@ -720,7 +720,7 @@ const TransactionEditor = ({
             <MerchantField
               required={!!tr && debt}
               invalid={!!marks.payee}
-              error={marks.payee && t(`issue_${marks.payee}`)}
+              error={marks.payee && t('issue_debtor')}
               payee={draft.payee}
               originalPayee={tr?.originalPayee ?? null}
               merchant={draft.merchant}

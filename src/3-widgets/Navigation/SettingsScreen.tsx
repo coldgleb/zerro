@@ -43,7 +43,7 @@ import { BackupFolderItem } from '@/4-features/export/BackupFolderItem'
 import { exportCSV } from '@/4-features/export/exportCSV'
 import { exportJSON } from '@/4-features/export/exportJSON'
 import { convertZmBudgetsToZerro } from '@/4-features/budget/convertZmBudgetsToZerro'
-import { logOut } from '@/4-features/authorization'
+import { logOut } from '@/4-features/account'
 import { useReloadData, useSettingsTheme } from './settingsActions'
 import { SettingsVersion } from './SettingsVersion'
 
@@ -67,7 +67,7 @@ export function SettingsScreen() {
 
 function SettingsContent(props: { onClose: () => void }) {
   const { onClose } = props
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'history', 'token'])
   const dispatch = useAppDispatch()
   const reload = useReloadData()
   const openHistory = historyPanelScreen.useOpen()
@@ -83,6 +83,13 @@ function SettingsContent(props: { onClose: () => void }) {
           label={t('history:panelTitle')}
           onClick={() => openHistory(true)}
         />
+        <ListRow
+          render={<Link to="/token" />}
+          start={<KeyIcon />}
+          className="cursor-pointer focusable hover:after:opacity-100 no-underline"
+        >
+          {t('token:pageTitle')}
+        </ListRow>
         <ExportBackup />
         <BackupFolderItem />
         <ListRow
@@ -125,13 +132,6 @@ function SettingsContent(props: { onClose: () => void }) {
               />
               <ClearIconCache />
               <StartPageSetting />
-              <ListRow
-                render={<Link to="/token" />}
-                start={<KeyIcon />}
-                className="cursor-pointer focusable hover:after:opacity-100 no-underline"
-              >
-                {t('token:pageTitle')}
-              </ListRow>
               <div className="pt-4">
                 <BudgetSettings />
               </div>
@@ -283,7 +283,7 @@ function SettingsAction(props: {
 }
 
 function StartPageSetting() {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'navigation'])
   const [page, setPage] = useState(getStartPage)
   const withBudget = showBudget.use()
   const value = t(

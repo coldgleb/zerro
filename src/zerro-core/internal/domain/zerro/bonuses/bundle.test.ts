@@ -188,3 +188,25 @@ it('sets merchant codes only for known merchants that differ', () => {
   expect(operations).toHaveLength(1)
   expect(JSON.stringify(operations)).toContain('"new"')
 })
+
+it('copies a threshold and keeps it when a file has none', () => {
+  const rules = {
+    programs: { p: program('a') },
+    terms: {
+      '2026-12': { rates: {}, limits: {}, thresholds: { p: 10000, other: 5 } },
+    },
+    entries: [],
+  }
+  expect(
+    compileCopyTerms(rules, '2026-12', '2027-01', ['p'], () => 'new')
+  ).toMatchObject({ month: '2027-01', thresholds: { p: 10000 } })
+  const [, terms] = getBundleIntents(
+    toBonusBundle({
+      ...rules,
+      terms: { '2026-12': { rates: {}, limits: {} } },
+    }),
+    rules
+  )
+  expect(terms).toMatchObject({ type: 'bonuses.patchTerms' })
+  expect(terms).not.toHaveProperty('thresholds')
+})

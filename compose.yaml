@@ -26,6 +26,34 @@ services:
     networks:
       - caddy_proxy
 
+  zerro-auth:
+    build:
+      context: .
+      dockerfile: deploy/auth.Dockerfile
+    image: zerro-auth
+    container_name: zerro-auth
+    restart: unless-stopped
+    read_only: true
+    volumes:
+      - auth_data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO/dev/null', 'http://127.0.0.1:8081/api/health']
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    networks:
+      - caddy_proxy
+
+volumes:
+  auth_data:
+
 networks:
   caddy_proxy:
     external: true

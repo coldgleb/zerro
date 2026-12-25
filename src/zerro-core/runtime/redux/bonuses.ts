@@ -1,21 +1,36 @@
 import { useAppSelector } from '@/store'
-import type { RootState } from '@/store'
+import type { AppThunk, RootState } from '@/store'
+import { getReplicaWriteBlocked } from '@/store/data'
+import { selectIsHistoryPointVisible } from '@/store/history'
 import {
   compileAccrueBonuses,
   compileAdoptIncome,
+  compileConfirmBareMccs,
+  compileCreateBonusAccount,
+  compileDeclineBonuses,
   compileEditBonus,
   compileImportRules,
+  compileMergeAccruals,
   compileRemovePromo,
   compileResolveBonus,
   compileSavePromo,
+  compileSetPlaceMcc,
   compileSetPurchaseMcc,
+  compileSettleBonuses,
+  getPlaceMccs,
+  getPurchasePlace,
+  isMcc,
   type TBonusBundle,
   type TBonusEdit,
   type TBonusIntent,
+  type TBonusItem,
   type TBonusPromo,
+  type TNewBonusAccount,
 } from '../../internal/domain/zerro'
+import { normalizePayee } from '../../internal/domain/zenmoney/entities/merchants'
 import { prepareZerro } from '../../internal/domain/zerro/operations/prepare'
 import { executeReduxCommandWithStatus } from './executeCommand'
+import { readBonusContext } from './bonusSettlement'
 import { fromGraph, graph } from './graph'
 import { selectData } from './state'
 
@@ -26,14 +41,31 @@ export const usePrograms = () => useAppSelector(selectPrograms)
 export const useTerms = () => useAppSelector(selectTerms)
 export const usePlan = () => useAppSelector(selectPlan)
 
-const readContext = (state: RootState) => {
-  const data = selectData(state)
-  return {
-    data,
-    plan: graph.bonusPlan(data),
-    programs: graph.bonusPrograms(data),
-  }
+const readContext = (state: RootState) => readBonusContext(selectData(state))
+
+/** Accrue what arrived with a sync. It stays silent while nothing can be
+ * written, and undone accruals stay undone while they can be redone. */
+export const settle = (): AppThunk => (dispatch, getState) => {
+  const state = getState()
+  if (
+    getReplicaWriteBlocked(state) ||
+    selectIsHistoryPointVisible(state) ||
+    state.data.redo.length
+  )
+    return
+  dispatch(
+    executeReduxCommandWithStatus(
+      (state, ctx) => compileSettleBonuses(readContext(state), null, ctx),
+      { label: { verb: 'bonuses-accrued' } }
+    )
+  )
 }
+
+export const decline = (itemIds: string[]) =>
+  executeReduxCommandWithStatus(
+    (state, ctx) => compileDeclineBonuses(readContext(state), itemIds, ctx),
+    { label: { verb: 'bonus-edited' } }
+  )
 
 export const accrue = (itemIds: string[]) =>
   executeReduxCommandWithStatus(
@@ -51,6 +83,12 @@ export const resolve = (itemId: string, decision: 'keep' | 'recalculate') =>
   executeReduxCommandWithStatus(
     (state, ctx) =>
       compileResolveBonus(readContext(state), itemId, decision, ctx),
+    { label: { verb: 'bonus-edited' } }
+  )
+
+export const merge = (itemId: string) =>
+  executeReduxCommandWithStatus(
+    (state, ctx) => compileMergeAccruals(readContext(state), itemId, ctx),
     { label: { verb: 'bonus-edited' } }
   )
 
@@ -73,16 +111,56 @@ export const removePromo = (itemId: string) =>
     { label: { verb: 'bonus-edited' } }
   )
 
-export const setMcc = (itemId: string, mcc: number) =>
+export const setMcc = (
+  itemId: string,
+  mcc: number,
+  scope: 'place' | 'purchase'
+) =>
   executeReduxCommandWithStatus(
-    state => compileSetPurchaseMcc(readContext(state), itemId, mcc),
+    (state, ctx) =>
+      compileSetPurchaseMcc(readContext(state), itemId, mcc, scope, ctx),
     { label: { verb: 'bonus-edited' } }
   )
 
-/** Several documents change in one undo step. */
-export const patchRules = (intents: TBonusIntent[]) =>
+export const confirmBareMccs = (transactionIds: string[]) =>
   executeReduxCommandWithStatus(
-    (state, ctx) => prepareZerro(selectData(state), intents, ctx),
+    state => compileConfirmBareMccs(selectData(state), transactionIds),
+    { label: { verb: 'bonus-edited' } }
+  )
+
+/** Creates the place when only purchases or rules name it. */
+export const setPlaceMcc = (title: string, mcc: number) =>
+  executeReduxCommandWithStatus(
+    (state, ctx) => compileSetPlaceMcc(selectData(state), title, mcc, ctx),
+    { label: { verb: 'bonus-edited' } }
+  )
+
+/** The place of a purchase and the code this place keeps. */
+export const usePurchasePlace = (item: TBonusItem) => {
+  const data = useAppSelector(selectData)
+  const place = getPurchasePlace(data, item)
+  if (!place) return null
+  const mcc = place.id
+    ? data.merchant[place.id].mcc
+    : getPlaceMccs(data.merchant).get(normalizePayee(place.title))
+  return { title: place.title, mcc: isMcc(mcc) ? mcc : undefined }
+}
+
+/** Several documents change in one undo step, together with the bonus account
+ * that they need. */
+export const patchRules = (
+  intents: TBonusIntent[],
+  newAccount?: TNewBonusAccount
+) =>
+  executeReduxCommandWithStatus(
+    (state, ctx) => {
+      const data = selectData(state)
+      const rules = prepareZerro(data, intents, ctx)
+      if (!newAccount) return rules
+      // The account goes first: accruals of the program are written to it.
+      const account = compileCreateBonusAccount(data, newAccount, ctx)
+      return { operations: [...account.operations, ...rules.operations] }
+    },
     { label: { verb: 'bonus-rules-changed' } }
   )
 
@@ -105,6 +183,9 @@ export const importBundle = (bundle: TBonusBundle) =>
 export {
   bonusBundleSchema as bundleSchema,
   compileCopyTerms as getCopyIntent,
+  getBareMccs,
+  getOwnMcc,
+  getPlaceMccs,
   getTermsPrograms,
   isInMonth,
   normalizeName,
@@ -114,11 +195,13 @@ export {
   formatMcc,
   formatMccRanges,
   isAccruable,
+  isBacklog,
   parseMccRanges,
   quoteBonuses as quote,
   toRubles,
 } from '../../internal/domain/zerro'
 export type {
+  TBareMcc,
   TBonusBundle,
   TBonusCategory,
   TBonusException,

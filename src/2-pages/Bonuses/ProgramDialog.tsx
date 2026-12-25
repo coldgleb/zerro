@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { v1 as uuid } from 'uuid'
-import type { TAccountId } from '@/6-shared/types'
+import type { TAccountId, TISODate } from '@/6-shared/types'
+import { formatDate, parseDate } from '@/6-shared/helpers/date'
 import { useAsked } from '@/6-shared/overlays'
 import { AmountInput } from '@/6-shared/ui/kit/AmountInput'
 import { DialogSurface } from '@/6-shared/ui/kit/Dialog'
 import { Input } from '@/6-shared/ui/kit/Input'
-import { Select } from '@/6-shared/ui/kit/Select'
+import { Select, type SelectOption } from '@/6-shared/ui/kit/Select'
 import { SwitchField } from '@/6-shared/ui/kit/Switch'
+import { AddIcon } from '@/6-shared/ui/Icons'
 import { Textarea } from '@/6-shared/ui/kit/Textarea'
 import { useAccountOptions } from '@/3-widgets/account/useAccountOptions'
+import { getUnitLabel } from '@/3-widgets/bonus/unitLabel'
 import { useAppCommand } from '@/store'
 import { core } from '@/zerro-core/redux'
 import {
@@ -22,6 +25,9 @@ import {
 type TDraft = Omit<core.bonuses.TBonusProgramSettings, 'payout'> & {
   payout: TAccountId | null
 }
+
+/** Stands for an account that is created together with the program. */
+const newPayout = 'new'
 
 const emptyDraft: TDraft = {
   name: '',
@@ -46,16 +52,37 @@ export function ProgramDialog({ id }: { id?: string }) {
     () => stored?.manual?.merchants.join('\n') ?? ''
   )
   const merchants = splitPlaces(places)
+  const allAccounts = core.accounts.useAll()
+  // Null follows the name of the program.
+  const [payoutName, setPayoutName] = useState<string | null>(null)
+  const [opening, setOpening] = useState(0)
   const edit = (patch: Partial<TDraft>) => setDraft({ ...draft, ...patch })
   const payoutOptions = useAccountOptions(
     {
       selectedIds: draft.payout ? [draft.payout] : [],
       excludeIds: draft.manual ? [] : draft.accounts,
+      byBank: true,
     },
     t('payout')
   )
   const { payout, start, archived, manual, ...rest } = draft
+  const creating = payout === newPayout
+  const payoutTitle = (payoutName ?? draft.name).trim()
+  const duplicatePayout =
+    creating &&
+    Object.values(allAccounts).some(
+      ({ title }) =>
+        title.trim().toLowerCase() === payoutTitle.toLowerCase() &&
+        !!payoutTitle
+    )
+  const unitLabel = getUnitLabel(draft.unit.trim())
+  const createOption: SelectOption = {
+    value: newPayout,
+    label: t('newPayout'),
+    start: <AddIcon />,
+  }
   const valid =
+    (!creating || (!!payoutTitle && !duplicatePayout)) &&
     !!draft.name.trim() &&
     (manual ? merchants.length > 0 : draft.accounts.length > 0) &&
     draft.unitRate > 0 &&
@@ -63,14 +90,15 @@ export function ProgramDialog({ id }: { id?: string }) {
 
   const save = () => {
     if (!payout) return
-    const { status } = patchRules([
+    const payoutId = creating ? uuid() : payout
+    const intents: core.bonuses.TBonusIntent[] = [
       {
         type: 'bonuses.patchProgram',
         programId: id ?? uuid(),
         set: {
           ...rest,
           name: draft.name.trim(),
-          payout,
+          payout: payoutId,
           ...(manual && { accounts: [], manual: { merchants } }),
           ...(start && { start }),
           ...(archived && { archived }),
@@ -82,7 +110,18 @@ export function ProgramDialog({ id }: { id?: string }) {
         // A new document needs both sections to be readable.
         ...(stored ? {} : { categories: {}, exceptions: {} }),
       },
-    ])
+    ]
+    const cards = manual ? [] : draft.accounts
+    const { status } = creating
+      ? patchRules(intents, {
+          id: payoutId,
+          title: payoutTitle,
+          // The bank of the cards gives the account its icon.
+          company:
+            cards.map(card => allAccounts[card]?.company).find(Boolean) ?? null,
+          startBalance: core.bonuses.toRubles(opening, draft.unitRate),
+        })
+      : patchRules(intents)
     if (status !== 'blocked') answer()
   }
 
@@ -94,7 +133,7 @@ export function ProgramDialog({ id }: { id?: string }) {
       title={stored ? stored.name : t('newProgram')}
       className="max-w-120"
     >
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Input
           label={t('name')}
           labelMode="floating"
@@ -135,7 +174,49 @@ export function ProgramDialog({ id }: { id?: string }) {
           labelMode="floating"
           value={payout}
           onChange={next => edit({ payout: next })}
+          items={[createOption, ...payoutOptions.items]}
+          renderValue={item =>
+            creating ? t('newPayoutValue') : (item?.label ?? payout)
+          }
+          search={{
+            ...payoutOptions.search,
+            filter: (...args) => {
+              const found = payoutOptions.search.filter!(...args)
+              return { ...found, items: [createOption, ...found.items] }
+            },
+          }}
         />
+        {creating && (
+          <>
+            <Input
+              label={t('payoutName')}
+              labelMode="floating"
+              value={payoutName ?? draft.name}
+              onValueChange={setPayoutName}
+              error={duplicatePayout ? t('duplicatePayout') : undefined}
+            />
+            <AmountInput
+              label={
+                unitLabel
+                  ? t('openingBalance', { unit: unitLabel })
+                  : t('openingBalancePlain')
+              }
+              labelMode="floating"
+              value={opening}
+              onChange={setOpening}
+              description={
+                start
+                  ? t('openingBalanceFrom', {
+                      date: formatDate(
+                        parseDate(start as TISODate),
+                        'd MMMM yyyy'
+                      ),
+                    })
+                  : t('openingBalanceHint')
+              }
+            />
+          </>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Input
             label={t('unit')}

@@ -1,5 +1,5 @@
 import type { EndpointPreference } from '@/6-shared/api/zenmoney'
-import type { AppThunk } from '@/store'
+import type { AppThunk, RootState } from '@/store'
 import { tokenStorage } from '@/6-shared/api/tokenStorage'
 import { DiffRequestError, zenmoney } from '@/6-shared/api/zenmoney'
 import { setToken } from '@/store/token'
@@ -12,7 +12,8 @@ import { zmPreferenceStorage } from '@/6-shared/api/zmPreferenceStorage'
 import { i18n } from '@/6-shared/localization'
 import { loadSavedCurrency, setSavedCurrency } from '@/store/displayCurrency'
 
-export const logOut = (): AppThunk<Promise<void>> => async dispatch => {
+/** Forget the token and the data of this browser. */
+export const resetSession = (): AppThunk<Promise<void>> => async dispatch => {
   dispatch(resetData())
   dispatch(resetViews())
   dispatch(setToken(null))
@@ -21,52 +22,62 @@ export const logOut = (): AppThunk<Promise<void>> => async dispatch => {
   await dispatch(clearLocalData())
 }
 
-export const logIn =
-  (endpoint: EndpointPreference): AppThunk =>
-  async dispatch => {
-    // Open the popup in the click handler, before any asynchronous storage work.
-    const token = await zenmoney.authorize(endpoint)
-    if (!token) return
-    await dispatch(startSession(endpoint, token))
+/**
+ * Whether switching to another token could lose something here. A token alone
+ * counts too: its data may still be loading from the browser storage.
+ */
+export function hasLocalSession({ token, data }: RootState) {
+  return (
+    !!token ||
+    data.rootUserId !== null ||
+    data.outbox.length > 0 ||
+    data.journalRecoveryRequired ||
+    data.outboxRecoveryReason !== null
+  )
+}
+
+type TTokenOwner =
+  | { failure: 'rejected' | 'unavailable' }
+  | { failure?: undefined; userId: number | null }
+
+/** Check a token and learn whose data it opens, without changing anything. */
+export async function fetchTokenOwner(
+  endpoint: EndpointPreference,
+  token: string
+): Promise<TTokenOwner> {
+  try {
+    // A present timestamp returns only fresh changes, so the check is light.
+    const { user } = await zenmoney.fetchDiff(token, endpoint, {
+      serverTimestamp: Math.floor(Date.now() / 1000),
+      forceFetch: ['user'],
+    })
+    return { userId: user?.find(({ parent }) => !parent)?.id ?? null }
+  } catch (error) {
+    const rejected =
+      error instanceof DiffRequestError &&
+      (error.status === 401 || error.status === 403)
+    return { failure: rejected ? 'rejected' : 'unavailable' }
   }
+}
 
-export type TTokenLoginResult = 'ok' | 'rejected' | 'unavailable'
-
-/** Sign in with a personal token. The current data survives a rejected one. */
-export const logInWithToken =
-  (
-    endpoint: EndpointPreference,
-    token: string
-  ): AppThunk<Promise<TTokenLoginResult>> =>
-  async dispatch => {
-    try {
-      // A present timestamp returns only fresh changes, so the check is light.
-      await zenmoney.fetchDiff(token, endpoint, {
-        serverTimestamp: Math.floor(Date.now() / 1000),
-      })
-    } catch (error) {
-      const rejected =
-        error instanceof DiffRequestError &&
-        (error.status === 401 || error.status === 403)
-      return rejected ? 'rejected' : 'unavailable'
-    }
-    await dispatch(startSession(endpoint, token))
-    return 'ok'
-  }
-
-const startSession =
+export const startSession =
   (endpoint: EndpointPreference, token: string): AppThunk<Promise<void>> =>
   async dispatch => {
     // Reset the previous replica only after authorization succeeds, and finish
     // persistence cleanup before installing the new session.
-    await dispatch(logOut())
+    await dispatch(resetSession())
+    dispatch(installToken(endpoint, token))
+  }
 
+/** Use a token with the data already open here. */
+export const installToken =
+  (endpoint: EndpointPreference, token: string): AppThunk =>
+  dispatch => {
     zmPreferenceStorage.set(endpoint)
     tokenStorage.set(token)
     dispatch(setToken(token))
 
-    // A fresh login has no outbox to push, and keeping the push path to the one
-    // deliberate user action makes that invariant auditable.
+    // Pull only: pushing the outbox stays a deliberate user action.
     dispatch(refreshData())
   }
 

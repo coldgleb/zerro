@@ -1,4 +1,4 @@
-import type { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { formatAbsoluteTimestamp } from '@/6-shared/helpers/date'
 import { getDateFilterLabel } from './dateFilterLabel'
 import { core } from '@/zerro-core/redux'
@@ -13,6 +13,9 @@ export type SelectKind = 'tag' | 'account' | 'type' | 'merchant' | 'debtor'
 export type EditableFilterKind = SelectKind | 'amount' | 'date' | 'changed'
 export type AmountClause = Extract<Clause, { kind: 'amount' }>
 export type DateClause = Extract<Clause, { kind: 'date' }>
+export type TFilterText = TFunction<
+  readonly ['filterDrawer', 'common', 'budgets']
+>
 
 export const filterKinds: AddableFilterKind[] = [
   'account',
@@ -113,7 +116,7 @@ export function getClauseLabel(
     envelopes: ReturnType<typeof core.envelopes.selectAll>
     merchants: ReturnType<typeof core.merchants.useAll>
     tags: ReturnType<typeof core.tags.selectPopulated>
-    t: ReturnType<typeof useTranslation>['t']
+    t: TFilterText
     language: string
     today: number
   }
@@ -132,7 +135,11 @@ export function getClauseLabel(
     case 'merchant':
       return clause.ids.length
         ? joinLabels(clause.ids, id =>
-            id === null ? t('noMerchant') : merchants[id]?.title || id
+            id === null
+              ? t('noMerchant')
+              : id === core.transactions.unlistedMerchant
+                ? t('unlistedMerchant')
+                : merchants[id]?.title || id
           )
         : t('merchant')
     case 'payee':
@@ -202,7 +209,7 @@ export function getClauseLabel(
 
 export function getAmountLabel(
   clause: AmountClause,
-  t: ReturnType<typeof useTranslation>['t'],
+  t: TFilterText,
   language: string
 ): string {
   const currency = clause.currencies?.join(', ')
@@ -216,7 +223,7 @@ export function getAmountLabel(
 
 function getAmountBoundsLabel(
   clause: AmountClause,
-  t: ReturnType<typeof useTranslation>['t'],
+  t: TFilterText,
   language: string
 ): string {
   const format = (value: number) =>
@@ -233,10 +240,7 @@ function getAmountBoundsLabel(
   return ''
 }
 
-export function getKindLabel(
-  kind: AddableFilterKind,
-  t: ReturnType<typeof useTranslation>['t']
-) {
+export function getKindLabel(kind: AddableFilterKind, t: TFilterText) {
   switch (kind) {
     case 'changed':
       return t('lastChanged')
@@ -265,7 +269,7 @@ export function getKindLabel(
 
 export function getTypeLabel(
   type: core.transactions.TrFilterType,
-  t: ReturnType<typeof useTranslation>['t']
+  t: TFilterText
 ) {
   switch (type) {
     case core.transactions.TrFilterType.Income:
@@ -290,7 +294,7 @@ export function joinLabels<T>(
 
 export function getChangedPeriodLabel(
   period: core.transactions.TChangedPeriod,
-  t: ReturnType<typeof useTranslation>['t'],
+  t: TFilterText,
   modified = false
 ) {
   if (period === 'today') return t(modified ? 'modifiedToday' : 'common:today')

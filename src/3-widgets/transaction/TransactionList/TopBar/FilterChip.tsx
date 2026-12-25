@@ -45,7 +45,7 @@ export function FilterChip({
   onRemove: () => void
   ref: Ref<HTMLElement>
 }) {
-  const { t } = useTranslation('filterDrawer')
+  const { t } = useTranslation(['filterDrawer', 'common', 'budgets'])
   const popup = usePopup()
   const wasOpen = useRef(false)
   useLayoutEffect(() => {

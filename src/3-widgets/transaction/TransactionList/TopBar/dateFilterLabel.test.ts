@@ -11,7 +11,7 @@ function label(from?: string, to?: string, language = 'en', today = now) {
       from: from as TISODate | undefined,
       to: to as TISODate | undefined,
     },
-    i18n.getFixedT(language, 'filterDrawer'),
+    i18n.getFixedT(language, ['filterDrawer', 'common', 'budgets']),
     language,
     today
   )

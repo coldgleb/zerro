@@ -129,6 +129,7 @@ function GoalAction(props: { month: TISOMonth }) {
   const { t } = useTranslation('budgets', {
     keyPrefix: 'actions.completeAllGoals',
   })
+  const { t: goalsT } = useTranslation('goals')
   const { month } = props
   const { progress, goalsCount } = useAppSelector(core.goals.selectTotals)[
     month
@@ -141,7 +142,7 @@ function GoalAction(props: { month: TISOMonth }) {
     track('budget_automation_applied', { automation: 'fill_goals' })
     toast.add({
       type: 'success',
-      title: t('goals:completeAll.done', { keyPrefix: '' }),
+      title: goalsT('completeAll.done'),
     })
   }
 

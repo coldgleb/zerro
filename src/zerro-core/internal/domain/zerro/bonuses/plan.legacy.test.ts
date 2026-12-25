@@ -211,11 +211,14 @@ function makeCase(seed: number) {
   )
   const txs = Object.values(transactions).map(tr => {
     const merchant = tr.merchant ? merchants[tr.merchant] : undefined
+    // The sheet read codes of linked places only. Ours also serve plain names.
+    const place =
+      merchant ?? Object.values(merchants).find(m => m.title === tr.payee)
     const comment = tr.comment?.match(/\d{4}/)
     return {
       ...tr,
       merchantName: merchant?.title ?? tr.payee ?? '',
-      mccResolved: comment ? Number(comment[0]) : (merchant?.mcc ?? ''),
+      mccResolved: comment ? Number(comment[0]) : (place?.mcc ?? ''),
     }
   })
   return { programs, terms, merchants, transactions, sheet: { ...sheet, txs } }
@@ -232,6 +235,8 @@ it('matches the spreadsheet calculation on random ledgers', () => {
       merchants,
       transactions,
       entries: [],
+      tags: {},
+      currentMonth: '2026-12',
       terms: { '2026-12': terms },
     })
     const actual = Object.fromEntries(

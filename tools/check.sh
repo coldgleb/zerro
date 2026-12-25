@@ -44,7 +44,7 @@ untracked_format() {
 run whitespace git diff --check HEAD &
 run format node tools/format-tracked.mjs --check &
 run format-new untracked_format &
-run eslint eslint src tools stories .storybook --max-warnings 0 --cache &
+run eslint eslint src server tools stories .storybook --max-warnings 0 --cache &
 run types tsc -p tsconfig.json &
 if [ "$mode" = full ]; then
   run css stylelint 'src/**/*.css' --max-warnings 0 &

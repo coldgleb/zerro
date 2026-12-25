@@ -123,11 +123,14 @@ export function materializeZerro(
     case 'bonuses.removeProgram':
       return reminder ? compileDeleteReminder(data.reminder, reminder.id) : {}
     case 'bonuses.patchTerms': {
-      const { rates, limits } = operation
+      const { rates, limits, thresholds } = operation
       return write({
         ...payload,
         rates: patchRecord(payload.rates, rates),
         limits: patchRecord(payload.limits, limits),
+        ...(thresholds && {
+          thresholds: patchRecord(payload.thresholds, thresholds),
+        }),
       })
     }
     case 'bonuses.patchEntries':

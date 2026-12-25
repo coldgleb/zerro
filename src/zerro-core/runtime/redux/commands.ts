@@ -44,6 +44,7 @@ import {
   envId,
   compileApplyEnvelopeStructure,
   compileCreateEnvelope,
+  compileFollowPurchase,
   compileRenameEnvelope,
   compileSetEnvelopeAppearance,
   compileSetEnvelopeComment,
@@ -468,13 +469,22 @@ export function recreateTransaction(
     }
     const execute = executeReduxCommand(
       () => ({
-        operations: entityOperations(data, {
-          ...merchant?.patch,
-          transaction: [
-            { id: sourceId, income: 0.00001, outcome: 0.00001 },
-            replacement,
-          ],
-        }),
+        operations: [
+          ...entityOperations(data, {
+            ...merchant?.patch,
+            transaction: [
+              { id: sourceId, income: 0.00001, outcome: 0.00001 },
+              replacement,
+            ],
+          }),
+          ...compileFollowPurchase(
+            data,
+            graph.bonusEntries(data),
+            sourceId,
+            replacementId,
+            coreContext
+          ).operations,
+        ],
       }),
       { label: { verb: 'transaction-recreated', args: { id: sourceId } } }
     )

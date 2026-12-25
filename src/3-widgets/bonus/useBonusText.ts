@@ -2,8 +2,8 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { core } from '@/zerro-core/redux'
 
-export const formatRate = (rate: number) =>
-  `${(rate * 100).toLocaleString('ru-RU', { maximumFractionDigits: 4 })}%`
+export const formatRate = (rate: number, maximumFractionDigits = 4) =>
+  `${(rate * 100).toLocaleString('ru-RU', { maximumFractionDigits })}%`
 
 type TExplained = Pick<
   core.bonuses.TBonusItem,

@@ -9,7 +9,7 @@ import {
 import { getTypeLabel } from './filterModel'
 
 export function useFilterSuggestions(text: string) {
-  const { t, i18n } = useTranslation('filterDrawer')
+  const { t, i18n } = useTranslation(['filterDrawer', 'common', 'budgets'])
   const accounts = core.accounts.usePopulated()
   const tags = core.tags.usePopulated()
   const debtors = useAppSelector(core.debtors.selectOptions)
@@ -42,6 +42,14 @@ export function useFilterSuggestions(text: string) {
       id: 'none',
       title: t('noMerchant'),
       clause: { kind: 'merchant', ids: [null] },
+    })
+    result.push({
+      id: 'unlisted',
+      title: t('unlistedMerchant'),
+      clause: {
+        kind: 'merchant',
+        ids: [core.transactions.unlistedMerchant],
+      },
     })
     for (const merchant of Object.values(merchants)) {
       result.push({

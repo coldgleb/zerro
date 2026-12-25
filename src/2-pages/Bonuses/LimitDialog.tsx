@@ -6,6 +6,7 @@ import { useAsked } from '@/6-shared/overlays'
 import { AmountInput } from '@/6-shared/ui/kit/AmountInput'
 import { DialogSurface } from '@/6-shared/ui/kit/Dialog'
 import { Select } from '@/6-shared/ui/kit/Select'
+import { getUnitLabel } from '@/3-widgets/bonus/unitLabel'
 import { useAppCommand } from '@/store'
 import { core } from '@/zerro-core/redux'
 import {
@@ -54,9 +55,9 @@ export function LimitDialog(props: {
       title={t(stored ? 'limit' : 'newLimit')}
       className="max-w-112"
     >
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <AmountInput
-          label={t('limitAmount', { unit: program.unit })}
+          label={t('limitAmount', { unit: getUnitLabel(program.unit) })}
           labelMode="floating"
           value={limit.amount}
           onChange={amount => setLimit({ ...limit, amount })}

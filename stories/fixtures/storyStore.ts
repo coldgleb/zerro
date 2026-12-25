@@ -30,6 +30,7 @@ export type StoryScenario =
   | 'small-currency-amounts'
   | 'empty'
   | 'bonuses'
+  | 'bonus-comments'
   | 'recovery'
   | 'persistence-warning'
 
@@ -61,13 +62,29 @@ function makeBonusData(current: TDataStore): TDataStore {
     posting: { id: posting, account: 'points', amount, date: `${month}-01` },
   })
   const rounding = { base: 'bonus', mode: 'down', step: 1 }
+  const ruble = Object.values(current.instrument).find(
+    ({ shortTitle }) => shortTitle === 'RUB'
+  )!
+  // Only ruble cards can join a program.
+  const rubleCards = [1, 2, 3, 4, 5].map(number =>
+    makeAccount({
+      id: `rubles-${number}`,
+      title: `Ruble card ${number}`,
+      instrument: ruble.id,
+    })
+  )
   const rows = [
-    purchase('Market', { outcome: 2000, mcc: 5411 }),
+    purchase('Market', { outcome: 2000, mcc: 5411, merchant: 'market' }),
     purchase('Cafe', { outcome: 900, mcc: 5812 }),
     purchase('Books', { outcome: 700, mcc: 5942 }),
     purchase('Kiosk', { outcome: 150 }),
     purchase('Bakery', { outcome: 1200, mcc: 5411 }),
     purchase('Taxi', { outcome: 500, mcc: 4121 }),
+    purchase('Old', {
+      outcome: 400,
+      date: '2026-11-10' as TISODate,
+      mcc: 5942,
+    }),
     income('posted', 60),
     income('edited', 9),
     income('Gift', 25),
@@ -88,12 +105,17 @@ function makeBonusData(current: TDataStore): TDataStore {
     ...current,
     account: {
       ...current.account,
+      ...Object.fromEntries(rubleCards.map(card => [card.id, card])),
       points: makeAccount({
         id: 'points',
         title: 'Bank points',
         balance: 94,
         instrument: 1,
       }),
+    },
+    merchant: {
+      ...current.merchant,
+      market: makeMerchant({ id: 'market', title: 'Market', mcc: 5411 }),
     },
     transaction: Object.fromEntries(rows.map(row => [row.id, row])),
     reminder: {
@@ -111,6 +133,8 @@ function makeBonusData(current: TDataStore): TDataStore {
             all: { name: 'Everything', mcc: [], merchants: [], base: true },
             food: { name: 'Groceries', mcc: [[5411, 5411]], merchants: [] },
             cafe: { name: 'Cafes', mcc: [[5812, 5814]], merchants: ['Diner'] },
+            // No rate this month.
+            fuel: { name: 'Fuel', mcc: [[5541, 5542]], merchants: [] },
           },
           exceptions: {
             cash: { name: 'Cash', mcc: [[6010, 6011]], merchants: [] },
@@ -136,6 +160,14 @@ function makeBonusData(current: TDataStore): TDataStore {
           },
         },
       }),
+      oldTerms: document('oldTerms', {
+        type: 'bonusTerms',
+        month: '2026-11',
+        payload: {
+          rates: { all: { program: 'bank', category: 'all', rate: 0.01 } },
+          limits: {},
+        },
+      }),
       entries: document('entries', {
         type: 'bonusEntries',
         month,
@@ -155,6 +187,19 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
     switch (scenario) {
       case 'bonuses':
         return makeCoreNextDemoRootState(makeBonusData(demoState.data.current))
+      case 'bonus-comments': {
+        const data = makeBonusData(demoState.data.current)
+        const withComment = (id: string, payee: string, comment: string) =>
+          makeTransaction({ ...data.transaction.Books, id, payee, comment })
+        return makeCoreNextDemoRootState({
+          ...data,
+          transaction: {
+            ...data.transaction,
+            code: withComment('code', 'Bookshop', '5942'),
+            year: withComment('year', 'Calendar', '2026'),
+          },
+        })
+      }
       case 'debtor-navigation': {
         const current = demoState.data.current
         const loan = {

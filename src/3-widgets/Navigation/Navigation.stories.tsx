@@ -25,8 +25,8 @@ function checkNavigationGeometry(nav: HTMLElement, vertical: boolean) {
     const tile = action.querySelector<HTMLElement>('.navigation-action-tile')!
     const icon = tile.querySelector('svg')!
     const hitArea = action.getBoundingClientRect()
-    expect(getComputedStyle(tile).width).toBe('40px')
-    expect(getComputedStyle(tile).height).toBe('40px')
+    expect(getComputedStyle(tile).width).toBe(vertical ? '40px' : '52px')
+    expect(getComputedStyle(tile).height).toBe(vertical ? '40px' : '32px')
     expect(getComputedStyle(icon).width).toBe('24px')
     expect(getComputedStyle(icon).height).toBe('24px')
     expect(parseFloat(getComputedStyle(icon).strokeWidth)).toBeCloseTo(
@@ -35,12 +35,16 @@ function checkNavigationGeometry(nav: HTMLElement, vertical: boolean) {
     expect(vertical ? hitArea.width : hitArea.height).toBe(
       vertical ? bounds.width : bounds.height
     )
+    const label = action.querySelector<HTMLElement>('.navigation-action-label')!
+    expect(getComputedStyle(label).display).toBe(vertical ? 'none' : 'block')
     if (!vertical) {
       const actionHeight =
         parseFloat(
           getComputedStyle(nav).getPropertyValue('--mobile-navigation-height')
         ) || 64
-      expect(tile.offsetTop).toBeCloseTo((actionHeight - 40) / 2, 0)
+      const above = tile.offsetTop
+      const below = actionHeight - label.offsetTop - label.offsetHeight
+      expect(Math.abs(above - below)).toBeLessThanOrEqual(1)
     }
     expect(getComputedStyle(action).backgroundColor).toBe('rgba(0, 0, 0, 0)')
     const edge = nav.ownerDocument.elementFromPoint(

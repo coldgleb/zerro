@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { setAnalyticsUser, trackPageView } from '@/6-shared/analytics'
 import { OverlayHost } from '@/6-shared/overlays'
 import { useAppSelector } from '@/store'
+import { getSignedIn } from '@/store/account'
 import { getLoginState } from '@/store/token'
 import { getLastSyncTime } from '@/store/data/selectors'
 import { core } from '@/zerro-core/redux'
@@ -92,6 +93,7 @@ export default function App() {
 
 function Application() {
   const isLoggedIn = useAppSelector(getLoginState)
+  const signedIn = useAppSelector(getSignedIn)
   const hasData = useAppSelector(state => !!getLastSyncTime(state))
   const navigation = isLoggedIn && hasData
   const userId = core.users.useRootId()
@@ -107,7 +109,7 @@ function Application() {
 
   return (
     <>
-      <PageMetadata signedIn={isLoggedIn} />
+      <PageMetadata signedIn={isLoggedIn || signedIn} />
       <AnalyticsNavigation />
       <OverlayHost>
         <RegularSyncHandler />
@@ -142,7 +144,9 @@ function Application() {
                 />
                 {Object.entries(signedInPages).map(([path, page]) => {
                   let element = page
-                  if (!isLoggedIn) element = auth
+                  // The owner enters a missing token before anything else.
+                  if (!isLoggedIn)
+                    element = signedIn ? signedInPages['/token'] : auth
                   else if (!hasData && path !== '/token')
                     element = <MainLoader />
                   return (

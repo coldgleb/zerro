@@ -5,6 +5,7 @@ import { TrType } from '../../zenmoney/entities/transactions'
 import { EnvType, envId } from '../envelope-id'
 import {
   compileTransactionQuery,
+  unlistedMerchant,
   TrFilterMode,
   TrFilterType,
   type TTransactionQuery,
@@ -50,6 +51,23 @@ describe('compileTransactionQuery', () => {
     expect(matches({ ...expense, tag: [] })).toBe(true)
     expect(matches({ ...expense, tag: ['trip', 'food'] })).toBe(false)
     expect(matches({ ...expense, qrCode: null })).toBe(false)
+  })
+
+  it('finds places that are only named in plain text', () => {
+    const matches = compileTransactionQuery(
+      { clauses: [{ kind: 'merchant', ids: [unlistedMerchant] }] },
+      makeContext({
+        search: { accounts: {}, tags: {}, merchants: { a: { title: 'Lidl' } } },
+      })
+    )
+    const expense = makeTransaction({ outcome: 20, payee: 'Hostshop' })
+    expect(matches(expense)).toBe(true)
+    expect(matches({ ...expense, payee: 'LIDL' })).toBe(false)
+    expect(matches({ ...expense, payee: null })).toBe(false)
+    expect(matches({ ...expense, merchant: 'a' })).toBe(false)
+    expect(matches({ ...expense, income: 20, incomeAccount: 'cash' })).toBe(
+      false
+    )
   })
 
   it('matches the exact payee name shown by the yearly report', () => {

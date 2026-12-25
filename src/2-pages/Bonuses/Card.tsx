@@ -25,3 +25,14 @@ export function Card(props: {
 export function EmptyText({ children }: { children: ReactNode }) {
   return <p className="m-0 px-4 py-3 text-ui-secondary">{children}</p>
 }
+
+/** Long lists of rows continue in the next column when the card is wide. */
+export function RowColumns({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container">
+      <div className="@min-[1200px]:columns-[440px] @min-[1200px]:gap-2">
+        {children}
+      </div>
+    </div>
+  )
+}

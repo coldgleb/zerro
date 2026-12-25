@@ -111,6 +111,8 @@ export function createProjectionGraph(ctx: TCoreContext) {
       programs: bonusPrograms(d),
       terms: bonusTerms(d),
       entries: bonusEntries(d),
+      tags: d.tag,
+      currentMonth: currentMonth(),
     }),
     buildBonusPlan
   )

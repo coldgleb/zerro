@@ -1,8 +1,13 @@
-# Static files only. The browser talks to Zenmoney directly.
+# Static files and the sign-in service. The browser talks to Zenmoney directly.
 {
 	admin off
 	auto_https off
 	persist_config off
+
+	# Requests arrive through the server's own Caddy, which sets the real IP.
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 :8080 {
@@ -22,6 +27,10 @@
 	# Keep in step with the rewrites of vercel.json.
 	@app path /login /accounts /bonuses /budget /transactions /stats /review /token /donation
 	rewrite @app /index.html
+
+	reverse_proxy /api/* zerro-auth:8081 {
+		header_up X-Client-IP {client_ip}
+	}
 
 	try_files {path} {path}.html
 	file_server

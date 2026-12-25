@@ -21,7 +21,7 @@ export function RoundingFields(props: {
   const { value, onChange } = props
   const { t } = useTranslation('bonuses')
   return (
-    <div className="grid gap-2 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <Select
         required
         label={t('roundBase')}
@@ -54,6 +54,7 @@ export function RoundingFields(props: {
   )
 }
 
+/** Bonuses are counted in rubles, so cards in other currencies are not offered. */
 export function AccountsField(props: {
   label: string
   value: TAccountId[]
@@ -61,7 +62,10 @@ export function AccountsField(props: {
   excludeIds?: TAccountId[]
 }) {
   const { label, value, onChange, excludeIds } = props
-  const options = useAccountOptions({ selectedIds: value, excludeIds }, label)
+  const options = useAccountOptions(
+    { selectedIds: value, excludeIds, fxCode: 'RUB', byBank: true },
+    label
+  )
   return (
     <MultiSelect
       {...options}
@@ -69,7 +73,20 @@ export function AccountsField(props: {
       labelMode="floating"
       value={value}
       onChange={onChange}
-      renderValue={items => items.map(item => item.label).join(', ')}
+      renderValue={() =>
+        // One card per line, in the order of the list.
+        options.items
+          .filter(item => value.includes(item.value))
+          .map(item => (
+            <span
+              key={item.value}
+              title={item.label}
+              className="block truncate"
+            >
+              {item.label}
+            </span>
+          ))
+      }
     />
   )
 }

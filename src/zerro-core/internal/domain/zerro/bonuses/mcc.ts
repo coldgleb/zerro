@@ -1,12 +1,9 @@
 import type { TMccRange } from './types'
 
-const commentPatterns = [
-  /\[\s*MCC\s+(\d{4})\s*\]/i,
-  /\bMCC\s+(\d{4})(?!\d)/i,
-  /^(\d{4})$/,
-]
+const commentPatterns = [/\[\s*MCC\s+(\d{4})\s*\]/i, /\bMCC\s+(\d{4})(?!\d)/i]
+const bareCode = /^\d{4}$/
 
-/** An MCC a person wrote in the comment, such as `[MCC 5411]` or a bare code. */
+/** An MCC a person wrote in the comment, such as `[MCC 5411]`. */
 export function getCommentMcc(comment: string | null | undefined) {
   const text = (comment ?? '').trim()
   for (const pattern of commentPatterns) {
@@ -16,11 +13,18 @@ export function getCommentMcc(comment: string | null | undefined) {
   return undefined
 }
 
-/** Replaces the code that `getCommentMcc` reads, or adds one at the end. */
+/** Four digits as the whole comment. The spreadsheet read them as an MCC, but
+ * they can be a year or a sum too, so a person confirms them first. */
+export function getBareMcc(comment: string | null | undefined) {
+  const text = (comment ?? '').trim()
+  return bareCode.test(text) && isMcc(Number(text)) ? Number(text) : undefined
+}
+
+/** Replaces the code of the comment, or adds one at the end. */
 export function setCommentMcc(comment: string | null | undefined, mcc: number) {
   const text = (comment ?? '').trim()
   const tag = `[MCC ${formatMcc(mcc)}]`
-  const pattern = commentPatterns.find(pattern => pattern.test(text))
+  const pattern = [...commentPatterns, bareCode].find(p => p.test(text))
   return pattern ? text.replace(pattern, tag) : [text, tag].join(' ').trim()
 }
 

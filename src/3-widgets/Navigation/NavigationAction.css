@@ -16,6 +16,10 @@
     pointer-events: none;
   }
 
+  .navigation-action-label {
+    display: none;
+  }
+
   .navigation-action-notice {
     position: absolute;
     top: 6px;
