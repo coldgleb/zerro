@@ -1,5 +1,6 @@
 import type { ColorScheme } from '@/6-shared/ui/theme/colors'
 import { symbols, words } from './symbols'
+import { loadPhysics } from './loadPhysics'
 import type { GlyphSeed } from './physics'
 import {
   advanceSpring,
@@ -75,7 +76,8 @@ type Nudge = SpringState & { row: Row; rowIndex: number; index: number }
 export function startCurrencyBackground(
   canvas: HTMLCanvasElement,
   mode: ColorScheme,
-  onCollapse?: () => void
+  onCollapse?: () => void,
+  onCollapseFailed?: () => void
 ) {
   const context = canvas.getContext('2d')
   if (!context) return
@@ -471,8 +473,7 @@ export function startCurrencyBackground(
     draw()
     syncMotion()
     try {
-      // Keep the optional physics code out of the initial render path.
-      const { createGlyphPile } = await import('./physics')
+      const { createGlyphPile } = await loadPhysics()
       if (disposed || run !== generation) return
       const seeds: GlyphSeed[] = []
       const artwork = buildGlyphAtlas()
@@ -530,6 +531,7 @@ export function startCurrencyBackground(
       clicks = 0
       setPhase('flowing')
       syncMotion()
+      onCollapseFailed?.()
     }
   }
 
@@ -643,6 +645,8 @@ export function startCurrencyBackground(
       loaded = true
       resize()
       syncMotion()
+      // A site update removes the file this page would ask for later.
+      void loadPhysics().catch(() => {})
     })
     .catch(() => {})
 
