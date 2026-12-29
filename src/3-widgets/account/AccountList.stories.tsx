@@ -323,6 +323,8 @@ export const AccountInteractions: Story = {
     await userEvent.click(
       within(confirm).getByRole('button', { name: 'Cancel' })
     )
+    // Focus returns once it has closed, and would leave a field used earlier.
+    await waitFor(() => expect(confirm).not.toBeInTheDocument())
     const budget = form.getByRole('switch', {
       name: 'Include in total balance',
     })

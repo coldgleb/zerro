@@ -38,6 +38,9 @@ export function useOverlayFinalFocus(
     // An action menu may disappear after opening another surface. Let that
     // surface use Base UI's restoration chain when explicitly enabled.
     if (!target?.isConnected) return fallback
+    // A surface can finish closing under the one opened over it. Focus already
+    // belongs to that one.
+    if (isInAnotherOpenDialog(target)) return false
     // Prefer the latest real input over Base UI's inferred close type, which can misread a backdrop press.
     if ((getLastInteraction() || closeType) === 'keyboard') return target
     queueMicrotask(() =>
@@ -45,6 +48,13 @@ export function useOverlayFinalFocus(
     )
     return false
   }
+}
+
+function isInAnotherOpenDialog(target: HTMLElement) {
+  const dialog = document.activeElement?.closest(
+    ':is([role="dialog"], [role="alertdialog"])[data-open]'
+  )
+  return !!dialog && !dialog.contains(target)
 }
 
 function getFocusedElement() {
