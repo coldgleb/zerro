@@ -434,11 +434,84 @@ export const AddLimit: Story = {
     await expect(dialog.getByLabelText('From')).toHaveValue(`${month}-01`)
     await expect(dialog.getByLabelText('To')).toHaveValue(`${month}-${lastDay}`)
     await userEvent.type(dialog.getByLabelText(/^Bonus limit/), '777')
+    // Dates of the whole month do not narrow the limit, and an overall one is
+    // set in another dialog.
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.click(dialog.getByLabelText(/^Category/))
+    await userEvent.click(
+      await screen.findByRole('option', { name: 'Groceries' })
+    )
     await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
-    // Dates of the whole month do not narrow the limit.
     await expect(
-      await canvas.findByRole('button', { name: /^Overall limit.*777/ })
+      await canvas.findByRole('button', { name: /^Limit.*777 points$/ })
     ).toBeVisible()
+  },
+}
+
+const openOverallLimit = async (canvasElement: HTMLElement) => {
+  await chooseAction(canvasElement, 'Actions: Bank', /^Overall limit$/)
+  return within(await screen.findByRole('dialog'))
+}
+
+const saveOverallLimit = async (
+  dialog: Awaited<ReturnType<typeof openOverallLimit>>,
+  amount: string
+) => {
+  const input = dialog.getByLabelText(/^Bonus limit/)
+  await userEvent.clear(input)
+  await userEvent.type(input, amount)
+  await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  )
+}
+
+/** Set once, it holds in later months. One month can differ. */
+export const OverallLimit: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const row = (amount: number) =>
+      canvas.findByRole('button', {
+        name: new RegExp(`^Overall limit.*${amount} points$`),
+      })
+    await openBankRules(canvasElement)
+    await saveOverallLimit(await openOverallLimit(canvasElement), '700')
+    await expect(await row(700)).toBeVisible()
+
+    const dialog = await openOverallLimit(canvasElement)
+    await userEvent.click(
+      dialog.getByRole('switch', { name: 'Only this month' })
+    )
+    await waitFor(() =>
+      expect(dialog.getByText(/usual amount of 700 returns/)).toBeVisible()
+    )
+    await saveOverallLimit(dialog, '900')
+    await expect(await row(900)).toHaveTextContent('Only this month')
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Next month' }))
+    await expect(await row(700)).toBeVisible()
+
+    // A month that is over changes alone.
+    for (let i = 0; i < 2; i++)
+      await userEvent.click(
+        canvas.getByRole('button', { name: 'Previous month' })
+      )
+    const past = await openOverallLimit(canvasElement)
+    await expect(
+      past.getByRole('switch', { name: 'Only this month' })
+    ).toHaveAttribute('data-disabled')
+    await waitFor(() =>
+      expect(past.getByText(/^This month is over/)).toBeVisible()
+    )
+  },
+}
+
+export const OverallLimitMobile: Story = {
+  globals: { viewport: { value: 'iphone13' }, locale: 'en' },
+  play: async ({ canvasElement }) => {
+    await openBankRules(canvasElement)
+    const dialog = await openOverallLimit(canvasElement)
+    await waitFor(() => expect(dialog.getByText(/^Holds from/)).toBeVisible())
   },
 }
 

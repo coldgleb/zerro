@@ -15,6 +15,7 @@ import type {
 import { covers, normalizeName } from './matching'
 import { getBareMcc, getCommentMcc, hasMcc, isMcc } from './mcc'
 import type { TStoredBonusEntry } from './read'
+import { getEffectiveTerms } from './standing'
 import type {
   TBonusCategory,
   TBonusEntry,
@@ -307,7 +308,11 @@ function getPurchaseMcc(
   return placeMccs.get(normalizePayee(merchant ? linked?.title : payee))
 }
 
-export function buildBonusPlan(input: TBonusPlanInput): TBonusPlan {
+export function buildBonusPlan(stored: TBonusPlanInput): TBonusPlan {
+  const input = {
+    ...stored,
+    terms: getEffectiveTerms(stored, stored.currentMonth),
+  }
   const { transactions, programs, terms, entries } = input
   const items = collectPurchases(input)
   attachEntries(

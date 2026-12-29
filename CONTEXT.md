@@ -22,6 +22,7 @@
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Bonus program      | Bank loyalty rules: payment cards, bonus account, categories, exceptions and rounding.                                                                 |
 | Terms              | Rates and limits of one calendar month. A purchase without a rate is reported, never counted as zero.                                                  |
+| Standing amount    | Overall limit or spending threshold that holds from its month until the next change. An amount of a single month beats it.                             |
 | Accrual            | Income on the bonus account that Zerro creates by itself with an edit or after a sync. It waits in the Outbox. The calculation itself is never stored. |
 | Backlog            | Bonuses of purchases before automatic accruals began. A person accrues or declines them.                                                               |
 | Manual program     | Store loyalty rules: purchases at named places from any account, with every bonus entered by a person.                                                 |

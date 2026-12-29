@@ -183,11 +183,16 @@ export const importBundle = (bundle: TBonusBundle) =>
 export {
   bonusBundleSchema as bundleSchema,
   compileCopyTerms as getCopyIntent,
+  compileSetStanding as getStandingIntents,
   getBareMccs,
   getOwnMcc,
   getPlaceMccs,
+  getMonthTerms,
+  getStandingState,
   getTermsPrograms,
+  getUsualAmount,
   isInMonth,
+  isOverallLimit,
   normalizeName,
   cleanMccRanges,
   uniqueNames,
@@ -217,4 +222,5 @@ export type {
   TBonusRounding,
   TBonusTerms,
   TMccRange,
+  TStandingKind,
 } from '../../internal/domain/zerro'

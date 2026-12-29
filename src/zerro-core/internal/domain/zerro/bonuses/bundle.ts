@@ -8,6 +8,7 @@ import type { ByMonth } from '../../foundation/types'
 import type { TISOMonth } from '../../zenmoney/primitives'
 import { isInMonth, normalizeName } from './matching'
 import type { TStoredBonusEntry } from './read'
+import { getStandingAmount, isOverallLimit } from './standing'
 import {
   bonusEntrySchema,
   bonusProgramSchema,
@@ -98,8 +99,19 @@ export function getBundleIntents(
         type: 'bonuses.patchTerms',
         month,
         rates: replaceAll(stored.rates, next.rates),
-        limits: replaceAll(stored.limits, next.limits),
-        // Bank documents rarely name a threshold, so a file never drops it.
+        // Bank documents rarely name an overall limit or a threshold, so a
+        // file never drops them.
+        limits: replaceAll(
+          filterValues(
+            stored.limits,
+            limit =>
+              !isOverallLimit(limit) ||
+              Object.values(next.limits).some(
+                item => item.program === limit.program && isOverallLimit(item)
+              )
+          ),
+          next.limits
+        ),
         ...(next.thresholds && { thresholds: next.thresholds }),
       }
     }),
@@ -133,6 +145,12 @@ export function compileImportRules(
     ],
   }
 }
+
+const filterValues = <T>(
+  items: Record<string, T>,
+  test: (item: T, id: string) => boolean
+): Record<string, T> =>
+  Object.fromEntries(Object.entries(items).filter(([id, v]) => test(v, id)))
 
 function replaceAll<T>(
   stored: Record<string, T> | undefined,
@@ -172,7 +190,8 @@ function filterTerms(
 }
 
 /** Rates, limits and thresholds of one month copied over another, for the given programs.
- * Terms of other programs stay. */
+ * Terms of other programs stay. A standing amount needs no copy, and what one
+ * month sets against it is not repeated. */
 export function compileCopyTerms(
   { programs, terms }: Pick<TRules, 'programs' | 'terms'>,
   from: TISOMonth,
@@ -180,9 +199,25 @@ export function compileCopyTerms(
   programIds: string[],
   newId: () => string
 ): TBonusIntent {
-  const test = (id: string) => programIds.includes(id)
-  const stored = filterTerms(terms[to], test)
-  const next = moveTerms(filterTerms(terms[from], test), to, programs, newId)
+  const getTerms = (month: TISOMonth): TBonusTerms => {
+    const own = filterTerms(terms[month], id => programIds.includes(id))
+    return {
+      ...own,
+      limits: filterValues(
+        own.limits,
+        limit =>
+          !isOverallLimit(limit) ||
+          getStandingAmount(programs[limit.program], 'limit', to) === undefined
+      ),
+      thresholds: filterValues(
+        own.thresholds ?? {},
+        (_, id) =>
+          getStandingAmount(programs[id], 'threshold', to) === undefined
+      ),
+    }
+  }
+  const stored = getTerms(to)
+  const next = moveTerms(getTerms(from), to, programs, newId)
   const thresholds = replaceAll(stored.thresholds, next.thresholds ?? {})
   return {
     type: 'bonuses.patchTerms',
