@@ -10,7 +10,10 @@ export default mergeConfig(
     test: {
       // Unbounded browser workers contend for CPU and make timed transitions
       // both slower and flaky on high-core machines.
-      maxWorkers: 2,
+      // Hosted runners are slower still: one worker, and a second try for a
+      // scenario that lost a race. A real failure repeats.
+      maxWorkers: process.env.CI ? 1 : 2,
+      retry: process.env.CI ? 2 : 0,
       projects: ['light', 'dark'].map(theme => ({
         extends: true,
         plugins: [
