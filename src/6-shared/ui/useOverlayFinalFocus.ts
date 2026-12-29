@@ -35,12 +35,13 @@ export function useOverlayFinalFocus(
     // A list can replace its selected Details without reopening them. In that
     // case the latest row, rather than the first one, is the return target.
     const target = getTarget ? getTarget() : opening.target
+    // A surface can finish closing under the one opened over it. Focus already
+    // belongs to that one. An unmounted surface that never closed is itself
+    // the open dialog here.
+    if (!open && isInOpenDialogWithout(target)) return false
     // An action menu may disappear after opening another surface. Let that
     // surface use Base UI's restoration chain when explicitly enabled.
     if (!target?.isConnected) return fallback
-    // A surface can finish closing under the one opened over it. Focus already
-    // belongs to that one.
-    if (isInAnotherOpenDialog(target)) return false
     // Prefer the latest real input over Base UI's inferred close type, which can misread a backdrop press.
     if ((getLastInteraction() || closeType) === 'keyboard') return target
     queueMicrotask(() =>
@@ -50,11 +51,11 @@ export function useOverlayFinalFocus(
   }
 }
 
-function isInAnotherOpenDialog(target: HTMLElement) {
+function isInOpenDialogWithout(target: HTMLElement | null) {
   const dialog = document.activeElement?.closest(
     ':is([role="dialog"], [role="alertdialog"])[data-open]'
   )
-  return !!dialog && !dialog.contains(target)
+  return !!dialog && !(target && dialog.contains(target))
 }
 
 function getFocusedElement() {

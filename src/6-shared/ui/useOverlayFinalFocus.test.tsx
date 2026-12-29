@@ -18,7 +18,7 @@ const get = (id: string) => document.getElementById(id)!
 
 function openSurface() {
   const { result, rerender } = renderHook(
-    ({ open }) => useOverlayFinalFocus(open),
+    ({ open }) => useOverlayFinalFocus(open, { fallback: true }),
     { initialProps: { open: true } }
   )
   rerender({ open: false })
@@ -35,12 +35,16 @@ it('returns focus to the opener', async () => {
   expect(document.activeElement).toBe(get('opener'))
 })
 
-it('leaves focus in a dialog opened over the closing surface', async () => {
-  const finalFocus = openSurface()
-  get('cancel').focus()
-  for (const type of ['keyboard', 'mouse'] as const) {
-    expect(finalFocus(type)).toBe(false)
-    await Promise.resolve()
-    expect(document.activeElement).toBe(get('cancel'))
+it.each(['connected', 'removed'])(
+  'leaves focus in a dialog over the closing surface, opener %s',
+  async opener => {
+    const finalFocus = openSurface()
+    get('cancel').focus()
+    if (opener === 'removed') get('opener').remove()
+    for (const type of ['keyboard', 'mouse'] as const) {
+      expect(finalFocus(type)).toBe(false)
+      await Promise.resolve()
+      expect(document.activeElement).toBe(get('cancel'))
+    }
   }
-})
+)
