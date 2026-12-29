@@ -54,7 +54,7 @@ export const Month: Story = {
     await expect(
       canvas.getByRole('button', { name: /^Cafe.*Cut by limit/ })
     ).toHaveTextContent('50 points')
-    await expect(canvas.getByText('limit of 50 reached')).toBeVisible()
+    await expect(canvas.getByText('0 of 50 left')).toBeVisible()
     await userEvent.click(
       canvas.getByRole('switch', { name: 'Missing data: 1' })
     )
