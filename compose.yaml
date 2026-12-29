@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-}
     image: zerro-bonuses
     container_name: zerro
     restart: unless-stopped

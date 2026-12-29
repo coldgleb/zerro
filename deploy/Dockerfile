@@ -4,6 +4,9 @@ RUN npm install -g pnpm@12.4.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Stamped into the page as its release.
+ARG COMMIT
+ENV VERCEL_GIT_COMMIT_SHA=$COMMIT
 RUN pnpm build:app && find dist -name '*.map' -delete
 
 FROM caddy:2-alpine
