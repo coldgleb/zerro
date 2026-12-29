@@ -153,7 +153,7 @@ export const Mobile: Story = {
     await expect(canvasElement.querySelector('output')).toHaveTextContent(
       'true'
     )
-    await expect(sheet).toBeVisible()
+    await waitFor(() => expect(sheet).toBeVisible())
     await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}')
     await waitFor(() => expect(sheet).not.toBeVisible())
     await userEvent.click(trigger)

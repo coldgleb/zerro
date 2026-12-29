@@ -114,7 +114,7 @@ export const Interaction: Story = {
     await waitFor(() =>
       expect(body.queryByRole('listbox')).not.toBeInTheDocument()
     )
-    await expect(trigger).toHaveFocus()
+    await waitFor(() => expect(trigger).toHaveFocus())
     await expect(canvas.getByLabelText('Selected value')).toHaveTextContent(
       'savings'
     )
@@ -135,7 +135,7 @@ export const Interaction: Story = {
     await userEvent.click(trigger)
     await body.findByRole('listbox')
     await userEvent.keyboard('{Escape}')
-    await expect(trigger).toHaveFocus()
+    await waitFor(() => expect(trigger).toHaveFocus())
     await expect(canvas.getByLabelText('Selected value')).toHaveTextContent(
       'cash'
     )
@@ -652,7 +652,7 @@ export const NestedModalDismissal: Story = {
       await body.findByRole('listbox')
       await userEvent.click(document.elementFromPoint(5, 5)!)
       await waitFor(() => expect(body.queryByRole('listbox')).toBeNull())
-      await expect(editor).toBeVisible()
+      await waitFor(() => expect(editor).toBeVisible())
       await userEvent.click(document.elementFromPoint(5, 5)!)
       await waitFor(() =>
         expect(body.queryByRole('dialog', { name: 'Editor' })).toBeNull()

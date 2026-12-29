@@ -128,7 +128,7 @@ export const Plain: Story = {
     await waitFor(() =>
       expect(body.queryByRole('listbox')).not.toBeInTheDocument()
     )
-    await expect(editor).toBeVisible()
+    await waitFor(() => expect(editor).toBeVisible())
     await expect(
       args.external
         ? within(editor).getByRole('button', { name: 'Open choice' })
@@ -145,7 +145,7 @@ export const Plain: Story = {
     await waitFor(() =>
       expect(body.queryByRole('listbox')).not.toBeInTheDocument()
     )
-    await expect(editor).toBeVisible()
+    await waitFor(() => expect(editor).toBeVisible())
     await back()
     await waitFor(() =>
       expect(
@@ -179,7 +179,9 @@ export const Unmount: Story = {
     await waitFor(() =>
       expect(body.queryByRole('listbox')).not.toBeInTheDocument()
     )
-    await expect(body.getByRole('dialog', { name: 'Editor' })).toBeVisible()
+    await waitFor(() =>
+      expect(body.getByRole('dialog', { name: 'Editor' })).toBeVisible()
+    )
     await back()
     await waitFor(() =>
       expect(

@@ -24,7 +24,12 @@ type Story = StoryObj<typeof meta>
 const chooseAction = async (root: HTMLElement, menu: string, name: RegExp) => {
   await userEvent.click(within(root).getByRole('button', { name: menu }))
   // A phone shows the same actions as buttons of a drawer.
-  await userEvent.click(await screen.findByText(name))
+  // The page can show the same words, so look only inside the popup.
+  await userEvent.click(
+    await screen.findByText(name, {
+      selector: ':is([role="menu"], [role="dialog"]) *',
+    })
+  )
 }
 
 const openTab = async (root: HTMLElement, name: string | RegExp) => {
