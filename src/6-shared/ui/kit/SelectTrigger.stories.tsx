@@ -199,7 +199,6 @@ export const Interaction: Story = {
       body.getByRole('button', { name: 'Use everyday account' })
     )
     await expect(trigger).toHaveTextContent('Everyday account')
-    // Focus comes back once the panel has closed.
     await waitFor(() => expect(trigger).toHaveFocus())
     await userEvent.tab()
     await expect(
@@ -220,13 +219,12 @@ export const Interaction: Story = {
     await expect(
       canvas.getAllByRole('button', { name: 'Clear selection' })
     ).toHaveLength(1)
-    await userEvent.click(canvas.getByRole('button', { name: 'Add filter' }))
+    const addFilter = canvas.getByRole('button', { name: 'Add filter' })
+    await userEvent.click(addFilter)
     await expect(
       await body.findByText('A custom trigger uses the same panel.')
     ).toBeVisible()
     await userEvent.keyboard('{Escape}')
-    await waitFor(() =>
-      expect(canvas.getByRole('button', { name: 'Add filter' })).toHaveFocus()
-    )
+    await waitFor(() => expect(addFilter).toHaveFocus())
   },
 }

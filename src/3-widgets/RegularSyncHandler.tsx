@@ -5,7 +5,7 @@ import { checkAccount } from '@/4-features/account'
 import { refreshData } from '@/4-features/sync'
 import { getLastSyncTime, getPersistenceWarning } from '@/store/data'
 import { selectIsSyncPending } from '@/store/sync'
-import { loadLocalData } from '@/4-features/localData'
+import { loadLocalData, retryDictionariesOnline } from '@/4-features/localData'
 import { useAppDispatch, useAppSelector } from '@/store'
 import { needSync } from './regularSyncPolicy'
 
@@ -64,15 +64,23 @@ export const RegularSyncHandler: FC = () => {
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval>
+    let disposed = false
+    const online = () => void dispatch(retryDictionariesOnline())
     async function init() {
       await dispatch(loadLocalData())
+      if (disposed) return
       // Needs the local data, but must not hold up work without a connection.
       void dispatch(checkAccount())
       syncRef.current()
       timer = setInterval(() => syncRef.current(), CHECK_INTERVAL)
     }
+    window.addEventListener('online', online)
     init()
-    return () => clearInterval(timer)
+    return () => {
+      disposed = true
+      clearInterval(timer)
+      window.removeEventListener('online', online)
+    }
   }, [dispatch, syncRef])
 
   return null

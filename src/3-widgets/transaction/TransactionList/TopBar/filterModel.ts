@@ -13,9 +13,6 @@ export type SelectKind = 'tag' | 'account' | 'type' | 'merchant' | 'debtor'
 export type EditableFilterKind = SelectKind | 'amount' | 'date' | 'changed'
 export type AmountClause = Extract<Clause, { kind: 'amount' }>
 export type DateClause = Extract<Clause, { kind: 'date' }>
-export type TFilterText = TFunction<
-  readonly ['filterDrawer', 'common', 'budgets']
->
 
 export const filterKinds: AddableFilterKind[] = [
   'account',
@@ -116,7 +113,7 @@ export function getClauseLabel(
     envelopes: ReturnType<typeof core.envelopes.selectAll>
     merchants: ReturnType<typeof core.merchants.useAll>
     tags: ReturnType<typeof core.tags.selectPopulated>
-    t: TFilterText
+    t: TFunction<'filterDrawer'>
     language: string
     today: number
   }
@@ -152,7 +149,7 @@ export function getClauseLabel(
       )
       switch (clause.mode) {
         case TrFilterMode.TransferFees:
-          return t('budgets:activityStats.fxDifference')
+          return t('activityStats.fxDifference', { ns: 'budgets' })
         case TrFilterMode.GeneralIncome:
         case TrFilterMode.Income:
           return t('activityIncome', { name })
@@ -209,7 +206,7 @@ export function getClauseLabel(
 
 export function getAmountLabel(
   clause: AmountClause,
-  t: TFilterText,
+  t: TFunction<'filterDrawer'>,
   language: string
 ): string {
   const currency = clause.currencies?.join(', ')
@@ -223,7 +220,7 @@ export function getAmountLabel(
 
 function getAmountBoundsLabel(
   clause: AmountClause,
-  t: TFilterText,
+  t: TFunction<'filterDrawer'>,
   language: string
 ): string {
   const format = (value: number) =>
@@ -240,7 +237,10 @@ function getAmountBoundsLabel(
   return ''
 }
 
-export function getKindLabel(kind: AddableFilterKind, t: TFilterText) {
+export function getKindLabel(
+  kind: AddableFilterKind,
+  t: TFunction<'filterDrawer'>
+) {
   switch (kind) {
     case 'changed':
       return t('lastChanged')
@@ -269,7 +269,7 @@ export function getKindLabel(kind: AddableFilterKind, t: TFilterText) {
 
 export function getTypeLabel(
   type: core.transactions.TrFilterType,
-  t: TFilterText
+  t: TFunction<'filterDrawer'>
 ) {
   switch (type) {
     case core.transactions.TrFilterType.Income:
@@ -294,12 +294,13 @@ export function joinLabels<T>(
 
 export function getChangedPeriodLabel(
   period: core.transactions.TChangedPeriod,
-  t: TFilterText,
+  t: TFunction<'filterDrawer'>,
   modified = false
 ) {
-  if (period === 'today') return t(modified ? 'modifiedToday' : 'common:today')
+  if (period === 'today')
+    return modified ? t('modifiedToday') : t('today', { ns: 'common' })
   if (period === 'yesterday')
-    return t(modified ? 'modifiedYesterday' : 'common:yesterday')
+    return modified ? t('modifiedYesterday') : t('yesterday', { ns: 'common' })
   const preset = core.transactions.changedPeriods.find(
     item => item.value === period
   )!

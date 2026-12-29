@@ -394,9 +394,7 @@ export const PreviewDate: Story = {
       expect(canvas.queryByText('Lunch elsewhere')).toBeNull()
     )
     await userEvent.keyboard('{ArrowDown}{Enter}')
-    const from = await body.findByLabelText('Date From')
-    // The editor and then the list fade in.
-    await waitFor(() => expect(from).toBeVisible())
+    await waitFor(() => expect(body.getByLabelText('Date From')).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(
       await canvas.findByRole('button', { name: 'Search transactions' })
@@ -503,8 +501,8 @@ export const HiddenActionsPassThrough: Story = {
 }
 
 export const HiddenActionsPassThroughMobile: Story = {
-  tags: ['!dev', '!autodocs'],
   ...HiddenActionsPassThrough,
+  tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'zerro499' } },
 }
 
@@ -553,8 +551,8 @@ export const DrawerScroll: Story = {
 }
 
 export const MobileDrawerScroll: Story = {
-  tags: ['!dev', '!autodocs'],
   ...DrawerScroll,
+  tags: ['!dev', '!autodocs'],
   globals: { viewport: { value: 'zerro499' } },
 }
 

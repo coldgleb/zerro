@@ -8,12 +8,13 @@ import {
   endOfYear,
   subDays,
 } from 'date-fns'
+import type { TFunction } from 'i18next'
 import { getDateLocale, parseDate } from '@/6-shared/helpers/date'
-import type { DateClause, TFilterText } from './filterModel'
+import type { DateClause } from './filterModel'
 
 export function getDateFilterLabel(
   clause: DateClause,
-  t: TFilterText,
+  t: TFunction<'filterDrawer'>,
   language: string,
   now = new Date()
 ): string {
@@ -27,8 +28,9 @@ export function getDateFilterLabel(
   if (!from) return t('dateThrough', { date: day(to!) })
   if (!to) return t('dateSince', { date: day(from) })
   if (isSameDay(from, to)) {
-    if (isSameDay(from, now)) return t('common:today')
-    if (isSameDay(from, subDays(now, 1))) return t('common:yesterday')
+    if (isSameDay(from, now)) return t('today', { ns: 'common' })
+    if (isSameDay(from, subDays(now, 1)))
+      return t('yesterday', { ns: 'common' })
     return day(from)
   }
   if (!isSameYear(from, to))
