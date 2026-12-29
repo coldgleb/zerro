@@ -1,8 +1,8 @@
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
-import { createState, writeState } from './accounts.ts'
+import { createState, MIN_PASSWORD } from './accounts.ts'
+import { writeFile } from './fileStore.ts'
 
-const MIN_LENGTH = 12
 const file = process.env.STATE_FILE ?? '/data/account.json'
 
 let hidden = false
@@ -38,11 +38,11 @@ function fail(message: string): never {
 const login = (await ask('Логин: ')).trim()
 if (!login) fail('Логин не может быть пустым.')
 const password = await ask('Пароль: ', true)
-if (password.length < MIN_LENGTH)
-  fail(`Нужен пароль не короче ${MIN_LENGTH} символов.`)
+if (password.length < MIN_PASSWORD)
+  fail(`Нужен пароль не короче ${MIN_PASSWORD} символов.`)
 if ((await ask('Пароль ещё раз: ', true)) !== password)
   fail('Пароли не совпали, ничего не изменено.')
 reader.close()
 
-writeState(file, await createState(login, password))
+writeFile(file, await createState(login, password))
 console.log('Готово. Прежние входы завершены, сохранённый токен удалён.')

@@ -70,11 +70,8 @@ function productionVersion(root: string, commit: string) {
   const tags = git(root, 'tag', '--list', 'v*.*.0')
     .split('\n')
     .filter(tag => /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.0$/.test(tag))
-  if (!tags.length) {
-    throw new Error(
-      'Tag a master commit with vMAJOR.MINOR.0 to set the release version'
-    )
-  }
+  // A repository without releases still has to build.
+  if (!tags.length) return pkg.version
   const [tag, patch] = git(
     root,
     'describe',

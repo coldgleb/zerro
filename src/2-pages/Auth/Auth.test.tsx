@@ -91,6 +91,33 @@ it('signs in with the login and password of the site', async () => {
   expect(store.getState().token).toBe('saved-token')
 })
 
+it('sets the first login and password with the setup code', async () => {
+  vi.spyOn(accountApi, 'logIn').mockRejectedValue(
+    new AccountError('not_configured')
+  )
+  const setUp = vi
+    .spyOn(accountApi, 'setUp')
+    .mockRejectedValueOnce(new AccountError('denied'))
+    .mockResolvedValue({ token: null, endpoint: 'ru' })
+  const { user, store } = renderAuth()
+  await user.type(screen.getByLabelText('Логин'), 'owner')
+  await user.type(screen.getByLabelText('Пароль'), 'long password')
+  await user.click(screen.getByRole('button', { name: 'Войти' }))
+
+  await user.type(await screen.findByLabelText('Код настройки'), 'setup-code')
+  const save = screen.getByRole('button', { name: 'Сохранить и войти' })
+  await user.type(screen.getByLabelText('Пароль ещё раз'), 'long')
+  expect(screen.getByText('Пароли не совпадают.')).toBeVisible()
+  expect(save).toBeDisabled()
+  await user.type(screen.getByLabelText('Пароль ещё раз'), ' password')
+  await user.click(save)
+  expect(await screen.findByText('Неверный код настройки.')).toBeVisible()
+
+  await user.click(save)
+  await waitFor(() => expect(store.getState().account.signedIn).toBe(true))
+  expect(setUp).toHaveBeenLastCalledWith('setup-code', 'owner', 'long password')
+})
+
 it('switches the language', async () => {
   const user = renderLanding()
   const english = screen.getByRole('button', { name: 'Switch to English' })

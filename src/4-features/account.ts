@@ -26,12 +26,16 @@ export const logIn =
   (
     login: string,
     password: string,
-    confirmDataLoss: TConfirmDataLoss
+    confirmDataLoss: TConfirmDataLoss,
+    /** Sets this login and password on a site that has none yet. */
+    setupCode?: string
   ): AppThunk<Promise<'ok' | TAccountFailure>> =>
   async dispatch => {
     let saved: TSavedToken
     try {
-      saved = await accountApi.logIn(login, password)
+      saved = setupCode
+        ? await accountApi.setUp(setupCode, login, password)
+        : await accountApi.logIn(login, password)
     } catch (error) {
       return reasonOf(error)
     }

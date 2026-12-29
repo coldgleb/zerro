@@ -6,7 +6,12 @@ import { safeLocalStorage } from './browserStorage'
 export type TSavedToken = { token: TToken; endpoint: EndpointPreference }
 
 export type TAccountFailure =
-  'denied' | 'throttled' | 'not_configured' | 'unavailable'
+  | 'denied'
+  | 'throttled'
+  | 'not_configured'
+  | 'configured'
+  | 'short_password'
+  | 'unavailable'
 
 export class AccountError extends Error {
   constructor(readonly reason: TAccountFailure) {
@@ -17,6 +22,9 @@ export class AccountError extends Error {
 export const accountApi = {
   logIn: (login: string, password: string) =>
     request<TSavedToken>('POST', 'login', { login, password }),
+  /** The first login and password, allowed by the code from the hosting. */
+  setUp: (code: string, login: string, password: string) =>
+    request<TSavedToken>('POST', 'setup', { code, login, password }),
   getSession: () => request<TSavedToken>('GET', 'session'),
   saveToken: (token: string, endpoint: EndpointPreference) =>
     request<object>('PUT', 'token', { token, endpoint }),
@@ -46,10 +54,16 @@ async function request<T extends object>(
   throw new AccountError(readReason((answer as { error?: unknown })?.error))
 }
 
+const knownReasons = [
+  'denied',
+  'throttled',
+  'not_configured',
+  'configured',
+  'short_password',
+] as const
+
 function readReason(code: unknown): TAccountFailure {
-  return code === 'denied' || code === 'throttled' || code === 'not_configured'
-    ? code
-    : 'unavailable'
+  return knownReasons.find(reason => reason === code) ?? 'unavailable'
 }
 
 const SIGNED_IN_KEY = 'zerro_signed_in'

@@ -1,77 +1,89 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { request as send } from 'node:http'
-import type { Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { createState, SESSION_SECONDS, writeState } from './accounts.ts'
+import { createState, SESSION_SECONDS } from './accounts.ts'
+import type { TState } from './accounts.ts'
 import { createApp } from './app.ts'
+import { ConflictError } from './store.ts'
+import type { TStore } from './store.ts'
 
 const PASSWORD = 'correct horse battery'
-let folder: string
-let file: string
-let server: Server
+const SETUP_CODE = 'setup-code-for-tests'
+let store: ReturnType<typeof memoryStore>
+let app: ReturnType<typeof createApp>
 let time: number
 let fetchPage: Mock<typeof fetch>
 
+/** Keeps the state as text, as real storage does, and counts operations. */
+function memoryStore(initial: TState | null) {
+  let text = initial && JSON.stringify(initial)
+  let version = 0
+  const saved = {
+    writes: 0,
+    text: () => text ?? '',
+    clear: () => (text = null),
+    /** Runs once, just before the next write. */
+    beforeWrite: undefined as (() => Promise<unknown>) | undefined,
+    async read() {
+      return text === null
+        ? null
+        : { state: JSON.parse(text) as TState, version: String(version) }
+    },
+    async write(state, based) {
+      const intervene = saved.beforeWrite
+      saved.beforeWrite = undefined
+      await intervene?.()
+      if (based !== (text === null ? null : String(version)))
+        throw new ConflictError()
+      text = JSON.stringify(state)
+      version++
+      saved.writes++
+    },
+  } satisfies TStore & Record<string, unknown>
+  return saved
+}
+
+const start = () =>
+  createApp({
+    store,
+    clientHeader: 'x-client-ip',
+    setupCode: SETUP_CODE,
+    now: () => time,
+    fetchPage,
+  })
+
 beforeEach(async () => {
-  folder = mkdtempSync(join(tmpdir(), 'zerro-auth-'))
-  file = join(folder, 'account.json')
   time = 1_000_000
   fetchPage = vi.fn<typeof fetch>(async () => new Response('<h1>Card</h1>'))
-  writeState(file, await createState('owner', PASSWORD))
-  await start()
+  store = memoryStore(await createState('owner', PASSWORD))
+  app = start()
 })
-afterEach(async () => {
-  await stop()
-  rmSync(folder, { recursive: true })
-})
-
-async function start() {
-  server = createApp(file, () => time, fetchPage)
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
-}
-const stop = () => new Promise(done => server.close(done))
+afterEach(() => vi.restoreAllMocks())
 
 type TCall = { body?: unknown; cookie?: string; ip?: string; origin?: string }
 type TReply = { status: number; body: any; cookie: string; setCookie: string }
 
-function call(action: string, options: TCall = {}): Promise<TReply> {
+async function call(action: string, options: TCall = {}): Promise<TReply> {
   const [method, path] = action.split(' ')
-  return new Promise((resolve, reject) => {
-    const request = send(
-      {
-        method,
-        path,
-        port: (server.address() as AddressInfo).port,
-        agent: false,
-        headers: {
-          host: 'zerro.test',
-          origin: options.origin ?? 'https://zerro.test',
-          'x-client-ip': options.ip ?? '203.0.113.1',
-          ...(options.cookie ? { cookie: options.cookie } : {}),
-        },
+  const response = await app(
+    new Request(`https://zerro.test${path}`, {
+      method,
+      headers: {
+        host: 'zerro.test',
+        origin: options.origin ?? 'https://zerro.test',
+        'x-client-ip': options.ip ?? '203.0.113.1',
+        ...(options.cookie ? { cookie: options.cookie } : {}),
       },
-      response => {
-        let text = ''
-        response.on('data', chunk => (text += chunk))
-        response.on('end', () => {
-          const setCookie = response.headers['set-cookie']?.[0] ?? ''
-          resolve({
-            status: response.statusCode ?? 0,
-            body: JSON.parse(text),
-            setCookie,
-            cookie: setCookie.split(';')[0],
-          })
-        })
-      }
-    )
-    request.on('error', reject)
-    request.end(options.body ? JSON.stringify(options.body) : undefined)
-  })
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    })
+  )
+  const setCookie = response.headers.get('set-cookie') ?? ''
+  return {
+    status: response.status,
+    body: await response.json(),
+    setCookie,
+    cookie: setCookie.split(';')[0],
+  }
 }
 
 const logIn = (password = PASSWORD, options: TCall = {}) =>
@@ -95,8 +107,7 @@ it('keeps the token for later logins on other devices', async () => {
   expect(second.body).toEqual({ token: 'zen-secret', endpoint: 'app' })
 
   // A restart keeps the sessions.
-  await stop()
-  await start()
+  app = start()
   const session = await call('GET /api/session', { cookie: first.cookie })
   expect(session.body).toEqual({ token: 'zen-secret', endpoint: 'app' })
 })
@@ -107,7 +118,7 @@ it('stores neither the token, the password nor the session secret', async () => 
     cookie,
     body: { token: 'zen-secret', endpoint: 'ru' },
   })
-  const stored = readFileSync(file, 'utf8')
+  const stored = store.text()
   const secret = cookie.split('=')[1]
   for (const value of ['zen-secret', PASSWORD, secret])
     for (const encoding of ['utf8', 'base64'] as const)
@@ -175,7 +186,7 @@ it('reports a missing password and malformed requests', async () => {
     400
   )
   expect((await logIn('x'.repeat(5000))).status).toBe(413)
-  rmSync(file)
+  store.clear()
   expect(await logIn()).toMatchObject({
     status: 503,
     body: { error: 'not_configured' },
@@ -227,4 +238,92 @@ it('reports a card page that did not open and limits their number', async () => 
   expect((await get()).status).toBe(429)
   time += 60 * 60 * 1000
   expect((await get()).status).toBe(200)
+})
+
+it('writes a session in use at most once a day', async () => {
+  const { cookie } = await logIn()
+  const writes = store.writes
+  for (let i = 0; i < 5; i++)
+    expect((await call('GET /api/session', { cookie })).status).toBe(200)
+  expect(store.writes).toBe(writes)
+  time += 25 * 60 * 60 * 1000
+  await call('GET /api/session', { cookie })
+  await call('GET /api/session', { cookie })
+  expect(store.writes).toBe(writes + 1)
+})
+
+it('saves nothing for a wrong password', async () => {
+  await logIn('nope')
+  expect(store.writes).toBe(0)
+})
+
+it('keeps both changes when two requests save at once', async () => {
+  const first = await logIn()
+  let second = ''
+  store.beforeWrite = async () => {
+    // Another instance signs in between the read and the write.
+    const other = start()
+    const response = await other(
+      new Request('https://zerro.test/api/login', {
+        method: 'POST',
+        headers: { host: 'zerro.test', origin: 'https://zerro.test' },
+        body: JSON.stringify({ login: 'owner', password: PASSWORD }),
+      })
+    )
+    second = response.headers.get('set-cookie')!.split(';')[0]
+  }
+  await call('PUT /api/token', {
+    cookie: first.cookie,
+    body: { token: 'zen-secret', endpoint: 'ru' },
+  })
+  for (const cookie of [first.cookie, second])
+    expect((await call('GET /api/session', { cookie })).body.token).toBe(
+      'zen-secret'
+    )
+})
+
+const setUp = (options: { code?: string; password?: string } = {}) =>
+  call('POST /api/setup', {
+    body: {
+      code: SETUP_CODE,
+      login: ' owner ',
+      password: PASSWORD,
+      ...options,
+    },
+  })
+
+it('sets the first password with the setup code only', async () => {
+  expect((await setUp()).status).toBe(409)
+  store.clear()
+  expect((await setUp({ code: 'wrong' })).status).toBe(401)
+  expect(await setUp({ password: 'short' })).toMatchObject({
+    status: 400,
+    body: { error: 'short_password' },
+  })
+  const created = await setUp()
+  expect(created).toMatchObject({
+    status: 200,
+    body: { token: null, endpoint: 'ru' },
+  })
+  const session = await call('GET /api/session', { cookie: created.cookie })
+  expect(session.status).toBe(200)
+  expect((await logIn()).status).toBe(200)
+  expect((await setUp()).status).toBe(409)
+})
+
+it('limits guessing of the setup code', async () => {
+  store.clear()
+  for (let i = 0; i < 5; i++) await setUp({ code: `wrong ${i}` })
+  expect((await setUp()).status).toBe(429)
+})
+
+it('refuses setup without a long enough code on the site', async () => {
+  store.clear()
+  for (const setupCode of [undefined, '', 'short']) {
+    app = createApp({ store, clientHeader: 'x-client-ip', setupCode })
+    expect(await setUp({ code: setupCode ?? '' })).toMatchObject({
+      status: 503,
+      body: { error: 'not_configured' },
+    })
+  }
 })
