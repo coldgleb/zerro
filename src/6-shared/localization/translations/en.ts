@@ -657,7 +657,6 @@ export const en: typeof ru = {
       'Below this amount the bonuses of the month burn. Purchases with an MCC count, except for exceptions and less refunds.',
     thresholdSpent: 'Spending for bonuses',
     transfer: 'Transfer to rubles',
-    transferShort: 'Transfer',
     thresholdProgress: '{{spent}} of {{amount}}',
     burn: 'Burned bonuses',
     burnHint:
@@ -670,7 +669,7 @@ export const en: typeof ru = {
     reason_burn: 'Burned bonuses',
     limits: 'Limits',
     limitLeft: '{{left}} of {{amount}} left',
-    limitSpent: 'limit of {{amount}} reached',
+    limitLeftShort: '{{left}}/{{amount}} left',
     purchases: 'Purchases',
     onlyProblems: 'Missing data: {{number}}',
     noPurchases: 'No purchases with the program cards.',
