@@ -330,7 +330,9 @@ export const AccountInteractions: Story = {
       await userEvent.click(budget)
     await expect(budget).not.toBeChecked()
     const name = form.getByRole('textbox', { name: 'Name' })
-    await userEvent.type(name, ' 📍')
+    // Typing would enter the two halves of the emoji one at a time.
+    await userEvent.click(name)
+    await userEvent.paste(' 📍')
     await userEvent.tab()
     await expect(budget).not.toBeChecked()
     await userEvent.click(budget)
