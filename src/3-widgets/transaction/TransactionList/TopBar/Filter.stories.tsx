@@ -87,7 +87,9 @@ export const MobileQuickFilters: Story = {
     const summary = canvas.getByRole('button', { name: 'Сводка' })
     const original = { width: window.innerWidth, height: window.innerHeight }
     try {
-      for (const width of [360, 375, 388, 435, 436]) {
+      // Text width differs by a pixel or two between browser builds, so 392
+      // leaves some room for both filters on the first line.
+      for (const width of [360, 375, 392, 439, 440]) {
         await page.viewport(width, 844)
         await waitFor(() => {
           const filtersCenter =
@@ -102,9 +104,9 @@ export const MobileQuickFilters: Story = {
             const onFirstLine =
               chip.getBoundingClientRect().top ===
               search.getBoundingClientRect().top
-            expect(onFirstLine).toBe(chip === newFilter || width >= 388)
+            expect(onFirstLine).toBe(chip === newFilter || width >= 392)
             const number = within(chip).getByText(/^(12|48)$/)
-            expect(number.getBoundingClientRect().width > 1).toBe(width >= 436)
+            expect(number.getBoundingClientRect().width > 1).toBe(width >= 440)
           }
         })
       }

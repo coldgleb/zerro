@@ -564,7 +564,8 @@ export const QuietFocusAfterPointer: Story = {
     await userEvent.click(document.body)
     await waitFor(() => expect(body.queryByRole('listbox')).toBeNull())
     await waitFor(() => expect(trigger).toHaveFocus())
-    await expect(look()).toBe(quiet)
+    // Colors return to rest through a transition.
+    await waitFor(() => expect(look()).toBe(quiet))
     await userEvent.tab()
     await userEvent.tab({ shift: true })
     await waitFor(() => expect(trigger).toHaveFocus())

@@ -39,4 +39,4 @@ For service-worker or offline asset changes, run `pnpm test:pwa`. It builds and 
 
 ## CI
 
-Pull requests and pushes to `master` or `beta` run the baseline. A dependent UI job runs for UI-relevant paths, including Core consumed by fixture-backed stories. See the [workflow](../../.github/workflows/verify.yml) for exact path filters. Rerun browser server or transport failures in a working environment before classifying the result.
+Pull requests and pushes to `master` or `beta` run the baseline. UI-relevant paths, including Core consumed by fixture-backed stories, also build the app and Storybook and run the browser suite in four parallel shards. The `UI` check sums them up. A tracked file under `private/` or `.claude/` fails the run. See the [workflow](../../.github/workflows/verify.yml) for exact path filters. Rerun browser server or transport failures in a working environment before classifying the result.

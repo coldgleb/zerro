@@ -145,7 +145,7 @@ export const Single: Story = {
       await expect(canvas.getByLabelText('Selection')).toHaveTextContent('old')
       await userEvent.click(trigger)
       await expect(
-        body.getByRole('option', { name: /^Old bank/ })
+        await body.findByRole('option', { name: /^Old bank/ })
       ).toHaveAttribute('aria-selected', 'true')
     })
   },

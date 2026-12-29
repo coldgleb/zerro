@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { safeLocalStorage } from '@/6-shared/api/browserStorage'
 import { useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { MonthProvider, useMonth } from '../MonthProvider'
@@ -13,6 +14,11 @@ const meta = {
   parameters: {
     app: { scenario: 'demo', route: '/budget' },
     historyShortcuts: true,
+  },
+  // The display currency is saved in the browser and would leak between stories.
+  beforeEach: () => {
+    for (const key of ['display-currency', 'demo-display-currency'])
+      safeLocalStorage.removeItem(key)
   },
 } satisfies Meta
 
