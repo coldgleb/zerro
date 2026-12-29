@@ -347,7 +347,7 @@ const checkSurface: Story['play'] = async ({ canvasElement }) => {
   await waitFor(() =>
     expect(body.queryByRole('listbox')).not.toBeInTheDocument()
   )
-  await expect(dialog).toBeVisible()
+  await waitFor(() => expect(dialog).toBeVisible())
   await expect(monthTrigger).toHaveFocus()
   await userEvent.click(monthTrigger)
   const months = await body.findByRole('listbox', { name: 'Select month' })

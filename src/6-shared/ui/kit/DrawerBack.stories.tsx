@@ -170,7 +170,7 @@ export const NestedDrawers: Story = {
         body.queryByRole('dialog', { name: 'Child', hidden: true })
       ).not.toBeInTheDocument()
     )
-    await expect(editor).toBeVisible()
+    await waitFor(() => expect(editor).toBeVisible())
     await back()
     await waitFor(() =>
       expect(

@@ -149,7 +149,7 @@ export const AutosaveAndValidate: Story = {
     await userEvent.clear(name)
     await userEvent.tab()
     await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'))
-    await expect(dialog).toBeVisible()
+    await waitFor(() => expect(dialog).toBeVisible())
     await userEvent.type(name, 'Food')
     const income = form.getByRole('combobox', { name: /^Income/ })
     const before = income.textContent

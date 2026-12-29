@@ -577,9 +577,9 @@ export const MerchantSelection: Story = {
       'lunch'
     )
     await userEvent.click(canvas.getByRole('button', { name: 'Add filter' }))
-    await expect(
-      await body.findByRole('option', { name: 'Merchant' })
-    ).toBeVisible()
+    await waitFor(() =>
+      expect(body.getByRole('option', { name: 'Merchant' })).toBeVisible()
+    )
     await userEvent.keyboard('{Escape}')
   },
 }
@@ -821,7 +821,7 @@ export const AmountCurrency: Story = {
     await waitFor(() =>
       expect(body.queryByRole('listbox')).not.toBeInTheDocument()
     )
-    await expect(from).toBeVisible()
+    await waitFor(() => expect(from).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await waitFor(() =>
       expect(body.queryByRole('dialog')).not.toBeInTheDocument()
@@ -846,7 +846,9 @@ export const AmountCurrency: Story = {
     expect(readQuery(canvasElement).clauses).toEqual([
       { kind: 'amount', gte: 0, lte: 10.5 },
     ])
-    await expect(canvas.getByRole('button', { name: '0–10.5' })).toBeVisible()
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: '0–10.5' })).toBeVisible()
+    )
   },
 }
 
@@ -905,9 +907,11 @@ export const LongMerchantList: Story = {
     await userEvent.type(field, 'store')
     const list = body.getByRole('listbox')
     const options = within(list)
-    await expect(
-      await options.findByRole('option', { name: 'Store 000 Merchant' })
-    ).toBeVisible()
+    await waitFor(() =>
+      expect(
+        options.getByRole('option', { name: 'Store 000 Merchant' })
+      ).toBeVisible()
+    )
     expect(options.getAllByRole('option').length).toBeLessThan(50)
     list.scrollTo({ top: list.scrollHeight })
     const last = await options.findByRole('option', {

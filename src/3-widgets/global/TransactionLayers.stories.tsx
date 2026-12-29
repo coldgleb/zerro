@@ -1176,12 +1176,16 @@ export const RestoredEnvelopeEntry: Story = {
     await waitFor(() =>
       expect(checkbox).toHaveAttribute('aria-checked', 'true')
     )
-    expect(
-      within(list).getByRole('button', { name: 'Envelope Food' })
-    ).toBeVisible()
-    expect(
-      within(list).getByRole('button', { name: /^Oct( 2026)?$/ })
-    ).toBeVisible()
+    await waitFor(() =>
+      expect(
+        within(list).getByRole('button', { name: 'Envelope Food' })
+      ).toBeVisible()
+    )
+    await waitFor(() =>
+      expect(
+        within(list).getByRole('button', { name: /^Oct( 2026)?$/ })
+      ).toBeVisible()
+    )
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(list).not.toBeInTheDocument())
   },

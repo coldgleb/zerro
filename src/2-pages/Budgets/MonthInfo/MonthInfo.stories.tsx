@@ -190,7 +190,7 @@ export const MessageInsideDrawer: Story = {
     await body.findByText('Budgets copied')
     expect(body.queryByRole('button', { name: 'Undo' })).toBeNull()
     expect(canvas.getByLabelText('Current data').textContent).not.toBe(before)
-    await expect(drawer).toBeVisible()
+    await waitFor(() => expect(drawer).toBeVisible())
   },
 }
 export const MessageInsideMobileDrawer: Story = {

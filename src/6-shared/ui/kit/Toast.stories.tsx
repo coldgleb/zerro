@@ -146,7 +146,9 @@ export const Lifecycle: Story = {
     await expect(canvas.getByLabelText('Action result')).toHaveTextContent(
       'Reviewed'
     )
-    await expect(body.getByText('Changes restored')).toBeVisible()
+    await waitFor(() =>
+      expect(body.getByText('Changes restored')).toBeVisible()
+    )
     await userEvent.click(
       canvas.getByRole('button', { name: 'Clear notifications' })
     )
@@ -225,7 +227,7 @@ export const InDialog: Story = {
     await expect(
       within(dialog).getByLabelText('Action result')
     ).toHaveTextContent('Reviewed')
-    await expect(dialog).toBeVisible()
+    await waitFor(() => expect(dialog).toBeVisible())
     await userEvent.click(
       body.getByRole('button', { name: 'Dismiss notification' })
     )

@@ -60,11 +60,17 @@ export const SplitsAndUndoes: Story = {
 
     const first = form.getByRole('textbox', { name: 'Part 1' })
     await userEvent.type(first, '800')
-    expect(form.getByText(/The parts exceed the whole amount by/)).toBeVisible()
+    await waitFor(() =>
+      expect(
+        form.getByText(/The parts exceed the whole amount by/)
+      ).toBeVisible()
+    )
     expect(save).toBeDisabled()
     await userEvent.clear(first)
     await userEvent.type(first, '700')
-    expect(form.getByText('Nothing is left for the last part')).toBeVisible()
+    await waitFor(() =>
+      expect(form.getByText('Nothing is left for the last part')).toBeVisible()
+    )
     expect(save).toBeDisabled()
     await userEvent.clear(first)
     await userEvent.type(first, '500')

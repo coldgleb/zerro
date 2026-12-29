@@ -266,7 +266,7 @@ async function dismissOverParent(
   })
   await userEvent.click(backdrop!)
   await waitFor(() => expect(child).not.toBeVisible())
-  await expect(parent).toBeVisible()
+  await waitFor(() => expect(parent).toBeVisible())
 }
 
 function StackedDialogs({ fromPopover = false }: { fromPopover?: boolean }) {
