@@ -757,6 +757,21 @@ export const en: typeof ru = {
     bestCard: 'Return by card',
     quoteHint: 'Choose a place or enter an MCC.',
     wholeProgram: 'Overall limit',
+    wholeProgramHint:
+      'The bank pays no more points than this in a month, on all cards and categories.',
+    onlyThisMonth: 'Only this month',
+    standingFrom:
+      'Holds from {{month}} until you change it. Earlier months stay as they are.',
+    standingPast: 'This month is over, so only its own amount changes.',
+    standingReturns: 'After it the usual amount of {{amount}} returns.',
+    standingOnce: 'From the next month nothing holds.',
+    standingNext: 'From {{month}} it is already set to {{amount}}.',
+    standingEnds: 'From {{month}} it is switched off.',
+    standingRemove:
+      'It stops holding from this month on. Earlier months stay as they are.',
+    standingRemoveOwn: 'The usual amount of {{amount}} returns.',
+    narrowLimitHint:
+      'Choose a category, a card or a part of the month. The limit of the whole program is set in the program menu: Overall limit.',
     fromDate: 'from {{date}}',
     toDate: 'until {{date}}',
     noPrograms: 'No programs yet',

@@ -14,6 +14,10 @@ const mccRange = z
   .refine(([from, to]) => from <= to, 'Invalid MCC range')
 const day = z.iso.date()
 const threshold = z.number().finite().positive()
+const month = z.custom<TISOMonth>(isISOMonth)
+/** Amounts by the month they start in. Each holds until the next one, and zero
+ * switches it off. */
+const standing = z.record(z.string().refine(isISOMonth), amount)
 
 const bonusRoundingSchema = z
   .object({
@@ -59,6 +63,10 @@ const bonusProgramSettingsSchema = z
     unit: z.string(),
     /** Smallest transfer from the bonus account to rubles, in bonus units. */
     minTransfer: z.number().finite().positive().optional(),
+    /** Overall monthly limit in bonus units. */
+    standingLimit: standing.optional(),
+    /** Monthly spending threshold in rubles. */
+    standingThreshold: standing.optional(),
     rounding: bonusRoundingSchema,
     /** Purchases before this day are ignored. */
     start: day.optional(),
@@ -111,7 +119,7 @@ export const bonusTermsSchema = z
     rates: z.record(id, bonusRateSchema),
     limits: z.record(id, bonusLimitSchema),
     /** Rubles to spend in the month by program. Below that the bank pays no
-     * bonuses for purchases. */
+     * bonuses for purchases. Set for this month alone. */
     thresholds: z.record(id, threshold).optional(),
   })
   .strict()
@@ -149,8 +157,6 @@ export const bonusEntrySchema = z
   )
 export type TBonusEntry = z.infer<typeof bonusEntrySchema>
 
-const month = z.custom<TISOMonth>(isISOMonth)
-
 export const bonusIntentSchemas = [
   z
     .object({
@@ -158,7 +164,16 @@ export const bonusIntentSchemas = [
       programId: id,
       set: bonusProgramSettingsSchema.partial().optional(),
       unset: z
-        .array(z.enum(['start', 'archived', 'manual', 'minTransfer']))
+        .array(
+          z.enum([
+            'start',
+            'archived',
+            'manual',
+            'minTransfer',
+            'standingLimit',
+            'standingThreshold',
+          ])
+        )
         .optional(),
       categories: z.record(id, bonusCategorySchema.nullable()).optional(),
       exceptions: z.record(id, bonusExceptionSchema.nullable()).optional(),

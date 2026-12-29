@@ -27,7 +27,7 @@ import { Card, EmptyText } from './Card'
 import { CardPageDialog } from './CardPageDialog'
 import { ExceptionsDialog, mergeMatchers } from './ExceptionsDialog'
 import { LimitDialog } from './LimitDialog'
-import { ThresholdDialog } from './ThresholdDialog'
+import { StandingDialog } from './StandingDialog'
 import { PasteRulesDialog } from './PasteRulesDialog'
 import { ProgramDialog } from './ProgramDialog'
 import { RuleDialog } from './RuleDialog'
@@ -104,7 +104,9 @@ function ProgramCard(props: {
   const contentId = useId()
   const { t } = useTranslation('bonuses')
   const ask = useAsk()
-  const terms = core.bonuses.useTerms()[month]
+  const programs = core.bonuses.usePrograms()
+  const allTerms = core.bonuses.useTerms()
+  const terms = allTerms[month]
   const limitName = useLimitName()
   const getScope = useRuleScope()
   const copyTerms = useCopyTerms(month)
@@ -144,13 +146,27 @@ function ProgramCard(props: {
   const categoryIds = new Set(categories.map(([categoryId]) => categoryId))
   // The limits of a category stand under it, the others in their own section.
   const otherLimits = limits.filter(
-    ([, limit]) => !limit.category || !categoryIds.has(limit.category)
+    ([, limit]) =>
+      !core.bonuses.isOverallLimit(limit) &&
+      (!limit.category || !categoryIds.has(limit.category))
   )
   const editLimit = (limitId: string) =>
     void ask(<LimitDialog programId={id} limitId={limitId} month={month} />)
-  const threshold = terms?.thresholds?.[id]
+  const getStanding = (kind: core.bonuses.TStandingKind) =>
+    core.bonuses.getStandingState(
+      { programs, terms: allTerms },
+      id,
+      kind,
+      month
+    )
+  const overallLimit = getStanding('limit')
+  const threshold = getStanding('threshold')
+  const isException = ({ own, standing }: typeof threshold) =>
+    own !== undefined && standing !== undefined
+  const editOverallLimit = () =>
+    void ask(<StandingDialog programId={id} kind="limit" month={month} />)
   const editThreshold = () =>
-    void ask(<ThresholdDialog programId={id} month={month} />)
+    void ask(<StandingDialog programId={id} kind="threshold" month={month} />)
   const exceptions = Object.values(program.exceptions).filter(rule =>
     core.bonuses.isInMonth(rule, month)
   )
@@ -177,6 +193,7 @@ function ProgramCard(props: {
           onSelect: () =>
             void ask(<LimitDialog programId={id} month={month} />),
         },
+        { id: 'overall', label: t('wholeProgram'), onSelect: editOverallLimit },
         { id: 'threshold', label: t('threshold'), onSelect: editThreshold },
         ...(exceptions.length
           ? []
@@ -193,7 +210,7 @@ function ProgramCard(props: {
           label: t('compareCardPage'),
           onSelect: () => void compareCardPage(),
         },
-        ...(rates.length + limits.length > 0 || threshold !== undefined
+        ...(rates.length + limits.length > 0 || threshold.own !== undefined
           ? [
               {
                 id: 'copy',
@@ -357,12 +374,17 @@ function ProgramCard(props: {
                 {t('exceptions')}
               </ListRowButton>
             )}
-            {threshold !== undefined && (
+            {threshold.amount !== undefined && (
               <ListRowButton
-                description={t('thresholdHint')}
+                description={[
+                  isException(threshold) && t('onlyThisMonth'),
+                  t('thresholdHint'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 end={
                   <Amount
-                    value={threshold}
+                    value={threshold.amount}
                     currency="RUB"
                     decimals="ifAny"
                     noShade
@@ -374,8 +396,24 @@ function ProgramCard(props: {
                 {t('threshold')}
               </ListRowButton>
             )}
-            {otherLimits.length > 0 && (
+            {(otherLimits.length > 0 || overallLimit.amount !== undefined) && (
               <ListRowHeader>{t('limits')}</ListRowHeader>
+            )}
+            {overallLimit.amount !== undefined && (
+              <ListRowButton
+                description={
+                  isException(overallLimit) ? t('onlyThisMonth') : undefined
+                }
+                end={
+                  <BonusAmount
+                    value={overallLimit.amount}
+                    unit={program.unit}
+                  />
+                }
+                onClick={editOverallLimit}
+              >
+                {t('wholeProgram')}
+              </ListRowButton>
             )}
             {otherLimits.map(([limitId, limit]) => (
               <ListRowButton

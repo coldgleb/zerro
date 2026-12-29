@@ -36,6 +36,9 @@ export function LimitDialog(props: {
   )
   if (!program) return null
   const { category, account, from, to } = limit
+  const trimmed = trimPeriod(month, limit)
+  // The overall limit has a dialog of its own, where it does not end.
+  const isOverall = core.bonuses.isOverallLimit(trimmed)
 
   const save = (value: core.bonuses.TBonusLimit | null) => {
     const { status } = patchRules([
@@ -94,9 +97,16 @@ export function LimitDialog(props: {
           to={to}
           onChange={period => setLimit({ ...limit, ...period })}
         />
+        {isOverall && (
+          <p className="m-0 text-ui-14 text-ui-secondary">
+            {t('narrowLimitHint')}
+          </p>
+        )}
         <DialogActions
-          canSave={limit.amount > 0 && isPeriodValid(month, limit)}
-          onSave={() => save(trimPeriod(month, limit))}
+          canSave={
+            limit.amount > 0 && !isOverall && isPeriodValid(month, limit)
+          }
+          onSave={() => save(trimmed)}
           onRemove={stored && (() => save(null))}
         />
       </div>
