@@ -394,16 +394,16 @@ export const PreviewDate: Story = {
       expect(canvas.queryByText('Lunch elsewhere')).toBeNull()
     )
     await userEvent.keyboard('{ArrowDown}{Enter}')
-    await expect(
-      await within(canvasElement.ownerDocument.body).findByLabelText(
-        'Date From'
-      )
-    ).toBeVisible()
+    const from = await body.findByLabelText('Date From')
+    // The editor and then the list fade in.
+    await waitFor(() => expect(from).toBeVisible())
     await userEvent.keyboard('{Escape}')
     await expect(
       await canvas.findByRole('button', { name: 'Search transactions' })
     ).toBeVisible()
-    await expect(canvas.getByText('Lunch elsewhere')).toBeVisible()
+    await waitFor(() =>
+      expect(canvas.getByText('Lunch elsewhere')).toBeVisible()
+    )
   },
 }
 

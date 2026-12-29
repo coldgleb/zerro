@@ -137,7 +137,7 @@ export const Single: Story = {
       ).not.toBeInTheDocument()
     })
     await step('Search archives and retain a selected archive', async () => {
-      const input = body.getByRole('combobox', { name: 'From account' })
+      const input = await body.findByRole('combobox', { name: 'From account' })
       await userEvent.type(input, 'Щдв')
       await expect(input).toHaveValue('Щдв')
       await expect(body.getByRole('group', { name: 'Archived' })).toBeVisible()
