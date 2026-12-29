@@ -32,6 +32,7 @@ export const commandVerbLabelKeys = {
   'transaction-restored': 'verb_transactionRestored',
   'transactions-viewed': 'verb_transactionsViewed',
   'transactions-bulk-edited': 'verb_transactionsBulkEdited',
+  'transaction-split': 'verb_transactionSplit',
   'transactions-combined-outcome': 'verb_transactionsCombinedOutcome',
   'transactions-combined-income': 'verb_transactionsCombinedIncome',
   'transactions-merged-transfer': 'verb_transactionsMergedTransfer',

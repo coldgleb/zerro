@@ -623,6 +623,8 @@
     "thresholdAmount": "Траты за месяц, ₽",
     "thresholdHint": "Ниже этой суммы за месяц кешбэк сгорает. Считаются покупки с MCC, кроме исключений, за вычетом возвратов.",
     "thresholdSpent": "Траты для кешбэка",
+    "transfer": "Перевод в рубли",
+    "transferShort": "Перевод",
     "thresholdProgress": "{{spent}} из {{amount}}",
     "burn": "Сгорание кешбэка",
     "burnHint": "Траты за месяц не набрали порог, поэтому кешбэк за покупки списан. Акции остались.",
@@ -792,6 +794,8 @@
     "openingBalanceHint": "Остаток без кешбэка, который Zerro начислит сам.",
     "unit": "Единица",
     "unitRate": "Рублей за единицу",
+    "minTransfer": "Минимум для перевода в рубли",
+    "minTransferHint": "В единицах программы. Оставьте пустым, если минимума нет.",
     "start": "Начало учёта",
     "startDetails": "Более ранние покупки не учитываются.",
     "roundBase": "Округлять",
@@ -1027,6 +1031,7 @@
     "verb_transactionRestored": "Операция восстановлена",
     "verb_transactionsViewed": "Операции отмечены просмотренными",
     "verb_transactionsBulkEdited": "Операции изменены массово",
+    "verb_transactionSplit": "Операция разделена",
     "verb_transactionsCombinedOutcome": "Операции объединены в расход",
     "verb_transactionsCombinedIncome": "Операции объединены в доход",
     "verb_transactionsMergedTransfer": "Операции объединены в перевод",
@@ -1158,6 +1163,20 @@
     "issue_sameAccount": "Выберите разные счета",
     "issue_debtor": "Укажите, кто должен",
     "fullEmptyState": "Выберите операцию,\nчтобы увидеть детали"
+  },
+
+  "transactionSplit": {
+    "action": "Разделить",
+    "title": "Разделить операцию",
+    "total": "Вся сумма: {{amount}}",
+    "part": "Часть {{number}}",
+    "remainder": "Остаток",
+    "add": "Добавить часть",
+    "remove": "Убрать часть {{number}}",
+    "nothingLeft": "На последнюю часть ничего не осталось",
+    "tooMuch": "Части больше всей суммы на {{amount}}",
+    "cancel": "Отмена",
+    "save": "Разделить"
   },
 
   "transactionsBulkEdit": {

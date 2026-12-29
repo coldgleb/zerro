@@ -87,6 +87,59 @@ describe('bonuses of a user command', () => {
     expect(income('Books')).toMatchObject([{ id, income: 33 }])
   })
 
+  it('splits a purchase in one step and keeps its accrual', () => {
+    const { store, outbox, income, item } = makeLedger()
+    store.dispatch(core.transactions.update({ id: 'Books', outcome: 900 }))
+    const accrual = income('Books')
+    const before = store.getState().data.current
+    const parts = () =>
+      Object.values(store.getState().data.current.transaction)
+        .filter(tr => tr.payee === 'Books' && tr.outcome > 0)
+        .map(tr => tr.outcome)
+
+    store.dispatch(
+      core.transactions.split('Books', [
+        { amount: 599.9 },
+        { amount: 200 },
+        { amount: 100.1 },
+      ])
+    )
+    expect(outbox()).toHaveLength(2)
+    expect(outbox()[1].label).toEqual({
+      verb: 'transaction-split',
+      args: { id: 'Books' },
+    })
+    expect(parts().sort()).toEqual([100.1, 200, 599.9])
+    expect(income('Books')).toEqual(accrual)
+    expect(store.getState().data.current.account['HSBC USD'].balance).toBe(
+      before.account['HSBC USD'].balance
+    )
+
+    store.dispatch(undoClientCommand())
+    expect(parts()).toEqual([900])
+    expect(item('Books')).toMatchObject({ status: 'posted', spent: 900 })
+    store.dispatch(redoClientCommand())
+    expect(parts()).toHaveLength(3)
+  })
+
+  it('does not split an accrual', () => {
+    const { store, outbox } = makeLedger()
+    const canSplit = (id: string) =>
+      core.transactions.selectCanSplit(store.getState(), id)
+    expect(canSplit('Books')).toBe(true)
+    expect(canSplit('Gift')).toBe(true)
+    expect(canSplit('posted')).toBe(false)
+    expect(canSplit('edited')).toBe(false)
+    expect(canSplit('Cashout')).toBe(false)
+    expect(canSplit('missing')).toBe(false)
+    expect(() =>
+      store.dispatch(
+        core.transactions.split('posted', [{ amount: 30 }, { amount: 30 }])
+      )
+    ).toThrow()
+    expect(outbox()).toHaveLength(0)
+  })
+
   it('does not accrue for unrelated edits', () => {
     const { store, income } = makeLedger()
     store.dispatch(

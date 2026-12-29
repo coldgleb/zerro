@@ -98,11 +98,13 @@ describe('sortByBank', () => {
         account('Savings', 1),
         account('Broker', null),
         account('Card', 1),
+        account('# Vault', 1),
         account('Unknown', 9),
       ],
       { 1: { title: 'Alfa' }, 2: { title: 'T-Bank' } }
     )
     expect(sorted.map(({ title }) => title)).toEqual([
+      '# Vault',
       'Card',
       'Savings',
       'Black',

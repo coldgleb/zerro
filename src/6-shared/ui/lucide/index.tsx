@@ -55,6 +55,7 @@ import {
   LogOut,
   Mail,
   Merge,
+  Split,
   MessageSquare,
   Moon,
   Plus,
@@ -118,6 +119,7 @@ export const RestoreFromTrashIcon = createIcon(
   RotateCcw,
   'RestoreFromTrashIcon'
 )
+export const SplitIcon = createIcon(Split, 'SplitIcon')
 export const MergeTypeIcon = createIcon(Merge, 'MergeTypeIcon')
 export const FilterListIcon = createIcon(Funnel, 'FilterListIcon')
 export const AddFilterIcon = createIcon(ListFilter, 'AddFilterIcon')

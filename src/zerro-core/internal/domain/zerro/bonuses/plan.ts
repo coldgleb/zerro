@@ -835,7 +835,13 @@ function claimOwnIncome(
   for (const item of items) {
     if (item.review || item.entry?.posting) continue
     const program = programs[item.programId]
-    const posting = findOwnPosting(item.id, transactions, program)
+    // A split can change which part names the purchase.
+    const ids = item.promo
+      ? [item.id]
+      : item.transactionIds.map(id => `${item.programId}:${id}`)
+    const posting = ids
+      .map(id => findOwnPosting(id, transactions, program))
+      .find(tr => tr && keys.has(tr.id))
     const key = posting && keys.get(posting.id)
     if (!key) continue
     claimed.set(item.id, posting)

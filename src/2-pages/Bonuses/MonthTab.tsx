@@ -10,6 +10,7 @@ import { cn } from '@/6-shared/ui/shadcn/utils'
 import { BonusAmount } from '@/3-widgets/bonus/BonusAmount'
 import { useOpenBonus } from '@/3-widgets/bonus/BonusDialog'
 import { ProgramIcon } from '@/3-widgets/bonus/ProgramIcon'
+import { isRubleUnit } from '@/3-widgets/bonus/unitLabel'
 import { useTransactionDrawer } from '@/3-widgets/global/TransactionListDrawer'
 import { accountTransactions } from '@/3-widgets/transaction/relatedTransactionFilters'
 import { useAppCommand } from '@/store'
@@ -22,6 +23,7 @@ import { getListEntries, getProgramTotals, needsData } from './model'
 import { PurchaseList } from './PurchaseList'
 import { SplitLine } from './SplitLine'
 import { ThresholdBar } from './ThresholdBar'
+import { TransferBar } from './TransferBar'
 
 const pageSize = 100
 
@@ -163,6 +165,14 @@ export function MonthTab(props: {
                   .map(limit => (
                     <LimitBar key={limit.id} limit={limit} />
                   ))}
+                {account &&
+                  program.minTransfer &&
+                  isRubleUnit(program.unit) && (
+                    <TransferBar
+                      balance={account.balance / program.unitRate}
+                      minimum={program.minTransfer}
+                    />
+                  )}
               </div>
             )
           })}

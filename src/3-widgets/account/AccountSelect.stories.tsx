@@ -224,6 +224,10 @@ export const Balances: Story = {
     await expect(body.getByRole('option', { name: /^Bank/ })).toHaveTextContent(
       '−42,50 EUR'
     )
+    // The store holds cash first; the list puts it last.
+    const [first, second] = body.getAllByRole('option')
+    await expect(first).toHaveTextContent(/^Bank/)
+    await expect(second).toHaveTextContent(/^Cash/)
     await userEvent.click(body.getByRole('button', { name: 'Show archived' }))
     await expect(
       await body.findByRole('option', { name: /^Old bank/ })

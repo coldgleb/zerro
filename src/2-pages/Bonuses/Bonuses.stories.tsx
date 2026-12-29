@@ -786,3 +786,57 @@ export const BurnedBonuses: Story = {
     )
   },
 }
+
+const setMinTransfer = async (
+  canvasElement: HTMLElement,
+  unit: string,
+  amount?: string
+) => {
+  await chooseAction(canvasElement, 'Actions: Bank', /^Program settings$/)
+  const dialog = within(await screen.findByRole('dialog'))
+  const unitInput = dialog.getByLabelText('Unit')
+  await userEvent.clear(unitInput)
+  await userEvent.type(unitInput, unit)
+  if (amount === undefined) {
+    await expect(
+      dialog.queryByLabelText(/^Minimum transfer/)
+    ).not.toBeInTheDocument()
+  } else {
+    const input = dialog.getByLabelText(/^Minimum transfer/)
+    await userEvent.clear(input)
+    if (amount) await userEvent.type(input, amount)
+  }
+  await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  )
+}
+
+/** The bonus account holds 94. Only a program in rubles has a minimum. */
+export const MinimumTransfer: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByText(/^Transfer/)).not.toBeInTheDocument()
+    await openBankRules(canvasElement)
+    await setMinTransfer(canvasElement, 'RUB', '90')
+    await openTab(canvasElement, /^Month/)
+    await expect(canvas.getByText('94 of 90')).toBeVisible()
+    await openTab(canvasElement, 'Rules')
+    await setMinTransfer(canvasElement, '₽', '')
+    await openTab(canvasElement, /^Month/)
+    await expect(canvas.queryByText('94 of 90')).not.toBeInTheDocument()
+    await openTab(canvasElement, 'Rules')
+    await setMinTransfer(canvasElement, '₽', '500')
+    await openTab(canvasElement, /^Month/)
+    await expect(canvas.getByText('406 of 500 left')).toBeVisible()
+    await openTab(canvasElement, 'Rules')
+    await setMinTransfer(canvasElement, 'points')
+    await openTab(canvasElement, /^Month/)
+    await expect(canvas.queryByText('406 of 500 left')).not.toBeInTheDocument()
+  },
+}
+
+export const MinimumTransferMobile: Story = {
+  ...MinimumTransfer,
+  globals: { viewport: { value: 'iphone13' }, locale: 'en' },
+}

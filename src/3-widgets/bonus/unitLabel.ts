@@ -7,6 +7,10 @@ const pointsForms: Record<string, string> = {
   other: 'балла',
 }
 
+/** Only bonuses counted in rubles can be transferred to rubles. The bonus
+ * account is always kept in rubles, so its currency does not tell. */
+export const isRubleUnit = (unit: string) => /^(rub|₽)$/i.test(unit.trim())
+
 /** The unit is free text, but the usual Russian word agrees with its number. */
 export function getUnitLabel(unit: string, value?: number): string {
   if (!pointsWord.test(unit.trim())) return unit

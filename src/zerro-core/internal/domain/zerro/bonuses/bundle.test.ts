@@ -61,6 +61,22 @@ it('replaces a program but keeps stored accrual links', () => {
   ])
 })
 
+it('keeps a minimum transfer that the file does not name', () => {
+  const [intent] = getBundleIntents(
+    toBonusBundle({ programs: { p: program('new') }, terms: {}, entries: [] }),
+    {
+      programs: { p: { ...program('old'), minTransfer: 500 } },
+      terms: {},
+      entries: [],
+    }
+  )
+  expect(intent).not.toHaveProperty('set.minTransfer')
+  expect(intent).toHaveProperty(
+    'unset',
+    expect.not.arrayContaining(['minTransfer'])
+  )
+})
+
 it('replaces terms of the programs in the file only', () => {
   const rate = (program: string) => ({ program, category: 'c', rate: 0.05 })
   const intents = getBundleIntents(

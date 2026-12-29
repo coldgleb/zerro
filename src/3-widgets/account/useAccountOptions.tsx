@@ -9,21 +9,14 @@ import type { SelectItem, SelectOption } from '@/6-shared/ui/kit/Select'
 import type { SelectSearchOptions } from '@/6-shared/ui/kit/SelectCombobox'
 
 export function useAccountOptions(
-  options: Pick<
-    AccountChoicesOptions,
-    'selectedIds' | 'excludeIds' | 'fxCode'
-  > & {
-    byBank?: boolean
-  },
+  options: Pick<AccountChoicesOptions, 'selectedIds' | 'excludeIds' | 'fxCode'>,
   label: string
 ) {
   const { t } = useTranslation(['common', 'accounts'])
-  const { byBank = false } = options
   const populated = core.accounts.usePopulated()
   const companies = useAppSelector(core.accounts.selectCompanies)
   const { accounts, items, byId } = useMemo(() => {
-    const list = Object.values(populated)
-    const sorted = byBank ? sortByBank(list, companies) : list
+    const sorted = sortByBank(Object.values(populated), companies)
     const accounts = sorted.map(account => ({
       ...account,
       isService: core.accounts.isZerroDataAccount(account),
@@ -41,7 +34,7 @@ export function useAccountOptions(
     }))
     const byId = new Map(items.map(item => [item.value, item]))
     return { accounts, items, byId }
-  }, [populated, companies, byBank])
+  }, [populated, companies])
   const search: SelectSearchOptions<string> = {
     label,
     showMoreLabel: t('accounts:showArchived'),
