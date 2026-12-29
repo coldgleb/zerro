@@ -51,7 +51,6 @@ export const TransferList: Story = {
         name: 'Transactions',
       })
     )
-    // The dialog fades in.
     await waitFor(() =>
       expect(
         list.getByRole('button', { name: 'Transfers ↔ N26 EUR' })

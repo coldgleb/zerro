@@ -32,6 +32,7 @@ export type StoryScenario =
   | 'bonuses'
   | 'bonus-comments'
   | 'recovery'
+  | 'dictionary-warning'
   | 'persistence-warning'
 
 /** Purchases of the current month cover every status of the Bonuses page. */
@@ -575,6 +576,11 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
             base: createEmptyDataStore(),
           },
         }
+      case 'dictionary-warning':
+        return {
+          ...demoState,
+          sync: { ...demoState.sync, dictionaryWarning: 'tag' as const },
+        }
       case 'recovery':
         return {
           ...demoState,
@@ -600,7 +606,8 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
 
   return configureStore({
     reducer: rootReducer,
-    preloadedState,
+    // Each story starts in the fixture currency, independent of previous selections.
+    preloadedState: { ...preloadedState, displayCurrency: null },
     middleware: getDefaultMiddleware =>
       getDefaultMiddleware({
         immutableCheck: false,
