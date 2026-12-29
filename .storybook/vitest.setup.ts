@@ -8,6 +8,7 @@ configure({ asyncUtilTimeout: 5000 })
 
 // Release detached story iframes before Chromium runs out of resources and drops live WebSockets.
 await commands.collectBrowserGarbage()
+await commands.parkPointer()
 
 // Disable backdrop blur in software-rendered tests to avoid timing failures.
 const noBackdropBlur = document.createElement('style')

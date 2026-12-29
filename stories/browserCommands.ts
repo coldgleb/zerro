@@ -11,6 +11,14 @@ export const collectBrowserGarbage = defineBrowserCommand(
   }
 )
 
+/**
+ * Browsers hover whatever lies under the real pointer, including one at the
+ * corner of the page that no test has moved. Synthetic events do not move it.
+ */
+export const parkPointer = defineBrowserCommand(({ page }) =>
+  page.mouse.move(-100, -100)
+)
+
 type DragPositions = {
   /** Fractions of each target's width and height. */
   from?: { x: number; y: number }
@@ -48,6 +56,7 @@ export const dragPointer = defineBrowserCommand(
 declare module 'vitest/browser' {
   interface BrowserCommands {
     collectBrowserGarbage(): Promise<void>
+    parkPointer(): Promise<void>
     dragPointer(
       source: string,
       destination: string,

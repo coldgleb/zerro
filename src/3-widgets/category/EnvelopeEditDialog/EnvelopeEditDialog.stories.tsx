@@ -283,6 +283,9 @@ export const DeleteCategory: Story = {
     await userEvent.click(
       within(cancelled).getByRole('button', { name: 'Cancel' })
     )
+    // A confirmation that is still closing returns focus late and can take it
+    // from the next one.
+    await waitFor(() => expect(cancelled).not.toBeInTheDocument())
     await deleteFocused()
     await userEvent.keyboard('{Enter}')
     const escaped = await body.findByRole('dialog', { name: removalName })
@@ -292,6 +295,7 @@ export const DeleteCategory: Story = {
       ).toHaveFocus()
     )
     await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(escaped).not.toBeInTheDocument())
     await userEvent.click(await deleteFocused())
     const removal = await body.findByRole('dialog', { name: removalName })
     expect(
