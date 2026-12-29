@@ -35,6 +35,10 @@ export function useOverlayFinalFocus(
     // A list can replace its selected Details without reopening them. In that
     // case the latest row, rather than the first one, is the return target.
     const target = getTarget ? getTarget() : opening.target
+    // A surface can finish closing under the one opened over it. Focus already
+    // belongs to that one. An unmounted surface that never closed is itself
+    // the open dialog here.
+    if (!open && isInOpenDialogWithout(target)) return false
     // An action menu may disappear after opening another surface. Let that
     // surface use Base UI's restoration chain when explicitly enabled.
     if (!target?.isConnected) return fallback
@@ -45,6 +49,13 @@ export function useOverlayFinalFocus(
     )
     return false
   }
+}
+
+function isInOpenDialogWithout(target: HTMLElement | null) {
+  const dialog = document.activeElement?.closest(
+    ':is([role="dialog"], [role="alertdialog"])[data-open]'
+  )
+  return !!dialog && !(target && dialog.contains(target))
 }
 
 function getFocusedElement() {

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Popover } from '@base-ui/react/popover'
 import { EmoneyAccountIcon, AddIcon } from '@/6-shared/ui/Icons'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { SelectTrigger } from './SelectTrigger'
 import { Input } from './Input'
 import { Button } from './Button'
@@ -199,7 +199,8 @@ export const Interaction: Story = {
       body.getByRole('button', { name: 'Use everyday account' })
     )
     await expect(trigger).toHaveTextContent('Everyday account')
-    await expect(trigger).toHaveFocus()
+    // Focus comes back once the panel has closed.
+    await waitFor(() => expect(trigger).toHaveFocus())
     await userEvent.tab()
     await expect(
       canvas.getByRole('button', { name: 'Clear selection' })
@@ -224,8 +225,8 @@ export const Interaction: Story = {
       await body.findByText('A custom trigger uses the same panel.')
     ).toBeVisible()
     await userEvent.keyboard('{Escape}')
-    await expect(
-      canvas.getByRole('button', { name: 'Add filter' })
-    ).toHaveFocus()
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'Add filter' })).toHaveFocus()
+    )
   },
 }

@@ -4,6 +4,7 @@ import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { Layout } from '@/1-app/Layout'
 import { pageColumns } from '@/1-app/pageColumns'
 import Budgets from '@/2-pages/Budgets'
+import { showBudget } from '@/6-shared/localFlag'
 import TransactionsView from './index'
 const meta = {
   title: 'App/Transactions/Page',
@@ -69,6 +70,11 @@ export const PreservesPageOnReturn: Story = {
     app: { scenario: 'transaction-navigation', route: '/transactions' },
   },
   globals: { viewport: { value: 'desktop' } },
+  // The menu links to the budget only while this preference is on.
+  beforeEach: () => {
+    showBudget.set(true)
+    return () => showBudget.set(false)
+  },
   render: () => <NavigationExample />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

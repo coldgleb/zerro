@@ -12,6 +12,8 @@ import {
 } from '../../../../support/testing/zenmoneyTestData'
 import { createProjectionGraph } from '../../../projections/graph'
 import { applyPatch } from '../../zenmoney'
+import { compileSplitTransaction } from '../../zenmoney/entities/transactions'
+import { entityOperations } from '../../zenmoney/operations'
 import { prepareZerro } from '../operations/prepare'
 import {
   compileAccrueBonuses,
@@ -339,6 +341,87 @@ describe('bonus accruals', () => {
     })
     ledger.patch('food', { date: '2026-12-10', mcc: null })
     expect(ledger.item()).toMatchObject({ status: 'blocked', reason: 'noMcc' })
+  })
+})
+
+// The ID of a part can sort on either side of the ID of its source.
+describe.each(['a-part', 'z-part'])('a purchase split into %s', partId => {
+  const split = (ledger: ReturnType<typeof makeLedger>) => {
+    const before = ledger.context()
+    const patch = compileSplitTransaction(
+      ledger.data,
+      'food',
+      [{ amount: 330 }, { amount: 670 }],
+      { ...ledger.ctx, uuid: () => partId }
+    )
+    ledger.run({ operations: entityOperations(ledger.data, patch) })
+    ledger.run(compileSettleBonuses(ledger.context(), before, ledger.ctx))
+  }
+  const settle = (ledger: ReturnType<typeof makeLedger>) =>
+    ledger.run(compileSettleBonuses(ledger.context(), null, ledger.ctx))
+  const items = (ledger: ReturnType<typeof makeLedger>) =>
+    graph.bonusPlan(ledger.data).items
+
+  it('keeps one accrual with the bonus of the whole purchase', () => {
+    const ledger = makeLedger()
+    ledger.accrue()
+    const accrual = ledger.income()
+    split(ledger)
+    settle(ledger)
+    expect(items(ledger)).toMatchObject([
+      { status: 'posted', amount: 50, spent: 1000 },
+    ])
+    expect(items(ledger)[0].transactionIds).toEqual(['food', partId].sort())
+    expect(ledger.income()).toEqual(accrual)
+  })
+
+  it('keeps an amount entered by a person', () => {
+    const ledger = makeLedger()
+    ledger.edit({ override: 77 })
+    ledger.accrue()
+    const accrual = ledger.income()
+    split(ledger)
+    settle(ledger)
+    expect(items(ledger)).toMatchObject([{ status: 'posted', override: 77 }])
+    expect(ledger.income()).toEqual(accrual)
+  })
+
+  it('finds the accrual by its ID when the entry is lost', () => {
+    const ledger = makeLedger()
+    const { reminder } = ledger.data
+    ledger.accrue()
+    const [{ id }] = ledger.income()
+    // Another device replaced the entries, and the amount has changed since.
+    ledger.data = { ...ledger.data, reminder }
+    ledger.patch(id, { income: 45 })
+    split(ledger)
+    settle(ledger)
+    expect(ledger.income()).toMatchObject([{ id, income: 50 }])
+    expect(items(ledger)).toMatchObject([{ status: 'posted' }])
+  })
+
+  it('accrues once when the purchase had no accrual yet', () => {
+    const ledger = makeLedger()
+    split(ledger)
+    settle(ledger)
+    expect(ledger.income()).toMatchObject([{ income: 50 }])
+  })
+
+  it('leaves an older bonus without an accrual to a person', () => {
+    const ledger = makeLedger()
+    ledger.rules([
+      {
+        type: 'bonuses.patchTerms',
+        month: '2026-11',
+        rates: { food: { program: 'bank', category: 'food', rate: 0.05 } },
+        limits: {},
+      },
+    ])
+    ledger.patch('food', { date: '2026-11-10' })
+    ledger.edit({ skipLimit: true })
+    split(ledger)
+    expect(ledger.income()).toEqual([])
+    expect(items(ledger)).toMatchObject([{ status: 'create', amount: 50 }])
   })
 })
 

@@ -323,6 +323,8 @@ export const AccountInteractions: Story = {
     await userEvent.click(
       within(confirm).getByRole('button', { name: 'Cancel' })
     )
+    // Focus returns once it has closed, and would leave a field used earlier.
+    await waitFor(() => expect(confirm).not.toBeInTheDocument())
     const budget = form.getByRole('switch', {
       name: 'Include in total balance',
     })
@@ -330,7 +332,9 @@ export const AccountInteractions: Story = {
       await userEvent.click(budget)
     await expect(budget).not.toBeChecked()
     const name = form.getByRole('textbox', { name: 'Name' })
-    await userEvent.type(name, ' 📍')
+    // Typing would enter the two halves of the emoji one at a time.
+    await userEvent.click(name)
+    await userEvent.paste(' 📍')
     await userEvent.tab()
     await expect(budget).not.toBeChecked()
     await userEvent.click(budget)

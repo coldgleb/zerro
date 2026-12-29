@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { core } from '@/zerro-core/redux'
 import type { TNamedMerchant } from './draft'
 import {
@@ -52,6 +52,7 @@ export const BarePayee: Story = {
 
 function PickerHarness() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [merchant, setMerchant] = useState<TNamedMerchant | null>(null)
   const first = Object.values(core.merchants.useAll())[0]
   return (
@@ -70,6 +71,9 @@ function PickerHarness() {
       <button data-testid="history-back" onClick={() => navigate(-1)}>
         History Back
       </button>
+      <output data-testid="popup-entries">
+        {location.state?.overlays?.slots ?? 0}
+      </output>
       <output data-testid="first-name">{first?.title}</output>
     </>
   )
@@ -127,6 +131,10 @@ export const SearchAndCreate: Story = {
     await waitFor(() => expect(trigger).toHaveFocus())
     await userEvent.click(trigger)
     input = await body.findByRole('combobox', { name: 'Find or create' })
+    // The popup shows before its history entry lands.
+    await waitFor(() =>
+      expect(canvas.getByTestId('popup-entries')).toHaveTextContent('1')
+    )
     fireEvent.click(canvas.getByTestId('history-back'))
     await waitFor(() => expect(input).not.toBeInTheDocument())
     await expect(canvas.getByTestId('chosen')).toHaveTextContent(

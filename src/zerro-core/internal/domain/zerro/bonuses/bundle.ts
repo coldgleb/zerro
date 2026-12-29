@@ -78,6 +78,7 @@ export function getBundleIntents(
           type: 'bonuses.patchProgram',
           programId,
           set,
+          // Bank documents rarely name a minimum transfer, so it is kept.
           unset: (['start', 'archived', 'manual'] as const).filter(
             key => !(key in set)
           ),

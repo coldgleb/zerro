@@ -393,7 +393,7 @@ export const FilterCategoryGroup: Story = {
       await userEvent.click(
         await canvas.findByRole('combobox', { name: /Trip/ })
       )
-      await expectGroupAction('Deselect')
+      await waitFor(() => expectGroupAction('Deselect'))
       await expect(body.getByRole('option', { name: 'Cafe' })).toHaveAttribute(
         'aria-selected',
         'true'

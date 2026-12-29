@@ -239,7 +239,7 @@ export default function Filter({
                 <span
                   className={
                     pairedQuickFilters
-                      ? 'text-ui-tertiary @max-[316px]/filters:sr-only'
+                      ? 'text-ui-tertiary @max-[320px]/filters:sr-only'
                       : 'text-ui-tertiary'
                   }
                 >

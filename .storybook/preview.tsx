@@ -51,6 +51,13 @@ const withStoryProviders: Decorator = (Story, context) => {
 }
 
 const preview: Preview = {
+  // Set the scheme before a story mounts. Otherwise its colors start in the
+  // previous scheme and reach this one through a transition.
+  beforeEach: ({ globals }) => {
+    const root = document.documentElement
+    root.classList.toggle('dark', globals.theme === 'dark')
+    root.style.colorScheme = globals.theme
+  },
   decorators: [withStoryProviders],
   parameters: {
     controls: {

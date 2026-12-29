@@ -15,17 +15,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Baseline
+  changes:
+    name: Changes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     outputs:
+      base_sha: ${{ steps.changes.outputs.base_sha }}
       ui_relevant: ${{ steps.changes.outputs.ui_relevant }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Reject unpublished folders
+        run: |
+          unpublished="$(git ls-files -- private .claude)"
+          if [[ -n "$unpublished" ]]; then
+            echo "::error::private/ and .claude/ must stay out of this repository"
+            exit 1
+          fi
 
       - name: Detect UI-relevant changes
         id: changes
@@ -61,6 +70,17 @@ jobs:
           echo "base_sha=$comparison_base" >> "$GITHUB_OUTPUT"
           echo "ui_relevant=$ui_relevant" >> "$GITHUB_OUTPUT"
 
+  verify:
+    name: Baseline
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
 
@@ -76,14 +96,43 @@ jobs:
       - name: Run baseline verification
         run: pnpm verify
         env:
-          VERIFY_BASE_SHA: ${{ steps.changes.outputs.base_sha }}
+          VERIFY_BASE_SHA: ${{ needs.changes.outputs.base_sha }}
 
-  verify-ui:
-    name: UI
-    needs: verify
-    if: needs.verify.outputs.ui_relevant == 'true'
+  ui-build:
+    name: UI build
+    needs: changes
+    if: needs.changes.outputs.ui_relevant == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the app and Storybook
+        run: pnpm build:app && pnpm build-storybook
+
+  ui-tests:
+    name: UI tests ${{ matrix.shard }}/8
+    needs: changes
+    if: needs.changes.outputs.ui_relevant == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -103,5 +152,25 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Run UI verification
-        run: pnpm verify:ui
+      - name: Run browser tests
+        run: pnpm test:storybook --shard=${{ matrix.shard }}/8
+
+  # One stable check for branch protection. Skipped UI jobs count as passed only
+  # when the change detection itself succeeded.
+  ui:
+    name: UI
+    needs: [changes, ui-build, ui-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the UI jobs
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.ui-build.result }}
+          TESTS: ${{ needs.ui-tests.result }}
+        run: |
+          echo "changes: $CHANGES, build: $BUILD, tests: $TESTS"
+          [[ "$CHANGES" == success ]]
+          [[ "$BUILD" == success || "$BUILD" == skipped ]]
+          [[ "$TESTS" == success || "$TESTS" == skipped ]]

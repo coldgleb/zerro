@@ -63,7 +63,7 @@ export function AccountsField(props: {
 }) {
   const { label, value, onChange, excludeIds } = props
   const options = useAccountOptions(
-    { selectedIds: value, excludeIds, fxCode: 'RUB', byBank: true },
+    { selectedIds: value, excludeIds, fxCode: 'RUB' },
     label
   )
   return (

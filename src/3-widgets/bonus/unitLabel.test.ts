@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getUnitLabel } from './unitLabel'
+import { getUnitLabel, isRubleUnit } from './unitLabel'
 
 it.each([
   [0, 'баллов'],
@@ -18,4 +18,15 @@ it.each([
 it('keeps any other unit as it was entered', () => {
   expect(getUnitLabel('RUB', 5)).toBe('RUB')
   expect(getUnitLabel('points', 1)).toBe('points')
+})
+
+it.each([
+  ['RUB', true],
+  [' rub ', true],
+  ['₽', true],
+  ['Баллы', false],
+  ['points', false],
+  ['', false],
+])('tells whether %j is rubles', (unit, expected) => {
+  expect(isRubleUnit(unit)).toBe(expected)
 })

@@ -1,3 +1,4 @@
+import { MoneyDecimal } from '../../../foundation/decimal'
 import type { ById } from '../../../foundation/types'
 import type { TCompiled, TCoreContext } from '../../../../../types'
 import type { TDateDraft, TMsTime } from '../../primitives'
@@ -11,7 +12,12 @@ import {
 import type { TTag, TTagId } from '../tags'
 import { getRootUser, type TUser } from '../users'
 import { getPostingNet } from './combination'
-import { getTransaction, getTransactionType, TrType } from './read'
+import {
+  getTransaction,
+  getTransactionType,
+  isDeletedTransaction,
+  TrType,
+} from './read'
 import { makeTransaction } from './factory'
 import {
   transactionIntentFields,
@@ -409,6 +415,116 @@ export function compileCombineToIncome(
   transaction.push({ id: income.id, income: remaining.toNumber() })
 
   return { transaction }
+}
+
+export type TSplitPart = { amount: number; tagIds?: TTagId[] | null }
+
+/** Only a live income or expense on one account can be split. */
+export function isSplittable(
+  transaction: TTransaction,
+  debtAccountId?: TAccountId
+): boolean {
+  const type = getTransactionType(transaction, debtAccountId)
+  return (
+    !isDeletedTransaction(transaction) &&
+    (type === TrType.Income || type === TrType.Outcome) &&
+    transaction.incomeAccount === transaction.outcomeAccount
+  )
+}
+
+/** What the entered parts leave of the total, without binary rounding. */
+export function getSplitRemainder(
+  total: number,
+  amounts: readonly number[]
+): number {
+  return amounts
+    .reduce((rest, amount) => rest.minus(amount), new MoneyDecimal(total))
+    .toNumber()
+}
+
+/** The source becomes the first part and keeps its bank ID, receipt and
+ * reminder. The other parts share its moment, place and MCC, which is how
+ * bonuses recognize one purchase. */
+export function compileSplitTransaction(
+  data: Pick<TCreateTransactionData, 'account' | 'tag'> & {
+    transaction: ById<TTransaction>
+  },
+  id: TTransactionId,
+  parts: readonly TSplitPart[],
+  ctx: TCoreContext
+): TTransactionIntent {
+  const source = getExistingTransaction(data.transaction, id)
+  if (!isSplittable(source, getDebtAccountId(data.account)))
+    throw new Error('Only an income or an expense can be split')
+  if (parts.length < 2) throw new Error('A split needs at least two parts')
+
+  const amounts = parts.map(part => part.amount)
+  amounts.forEach(amount => {
+    requirePositiveAmount(amount, 'part')
+    if (new MoneyDecimal(amount).decimalPlaces() > 4)
+      throw new Error('A part allows up to four decimals')
+  })
+  const leg =
+    getTransactionType(source) === TrType.Income ? 'income' : 'outcome'
+  if (getSplitRemainder(source[leg], amounts) !== 0)
+    throw new Error('The parts must add up to the transaction amount')
+
+  const opIncome = splitOriginalAmount(source.opIncome, amounts)
+  const opOutcome = splitOriginalAmount(source.opOutcome, amounts)
+  const transaction = parts.map(({ amount, tagIds }, index) => {
+    const tags = normalizeTransactionTags(tagIds ?? [])
+    tags.forEach(tag => requireEntity(data.tag, tag, 'tag'))
+    const share = {
+      [leg]: amount,
+      tag: tags.length ? tags : null,
+      opIncome: opIncome[index],
+      opOutcome: opOutcome[index],
+    }
+    if (index === 0) return { id, ...share }
+    return toCreationPatch(
+      makeTransaction(
+        {
+          ...source,
+          ...share,
+          id: ctx.uuid() as TTransactionId,
+          changed: ctx.now(),
+          hold: false,
+          source: null,
+          incomeBankID: null,
+          outcomeBankID: null,
+          qrCode: null,
+          reminderMarker: null,
+        },
+        ctx
+      )
+    )
+  })
+  return { transaction }
+}
+
+/** Shares of the amount in the purchase currency. The last part takes what
+ * rounding leaves, so the shares add up exactly. */
+function splitOriginalAmount(
+  original: number | null,
+  amounts: readonly number[]
+): (number | null)[] {
+  if (!original) return amounts.map(() => original)
+  const whole = new MoneyDecimal(original)
+  const total = amounts.reduce(
+    (sum, amount) => sum.plus(amount),
+    new MoneyDecimal(0)
+  )
+  const scale = Math.max(2, whole.decimalPlaces())
+  const shares = amounts
+    .slice(0, -1)
+    .map(amount =>
+      whole
+        .times(amount)
+        .div(total)
+        .toDecimalPlaces(scale, MoneyDecimal.ROUND_DOWN)
+        .toNumber()
+    )
+  return [...shares, getSplitRemainder(original, shares)]
 }
 
 /** Give the income transaction the outgoing leg and delete the standalone expense. */

@@ -2,7 +2,11 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig, mergeConfig } from 'vitest/config'
 import viteConfig from './vite.storybook.config'
-import { collectBrowserGarbage, dragPointer } from './stories/browserCommands'
+import {
+  collectBrowserGarbage,
+  dragPointer,
+  parkPointer,
+} from './stories/browserCommands'
 
 export default mergeConfig(
   viteConfig,
@@ -10,7 +14,8 @@ export default mergeConfig(
     test: {
       // Unbounded browser workers contend for CPU and make timed transitions
       // both slower and flaky on high-core machines.
-      maxWorkers: 2,
+      // Hosted runners are slower still.
+      maxWorkers: process.env.CI ? 1 : 2,
       projects: ['light', 'dark'].map(theme => ({
         extends: true,
         plugins: [
@@ -23,7 +28,7 @@ export default mergeConfig(
           name: `storybook-${theme}`,
           browser: {
             enabled: true,
-            commands: { collectBrowserGarbage, dragPointer },
+            commands: { collectBrowserGarbage, dragPointer, parkPointer },
             provider: playwright({
               contextOptions: {
                 ...(process.env.STORYBOOK_REDUCED_MOTION === '1'

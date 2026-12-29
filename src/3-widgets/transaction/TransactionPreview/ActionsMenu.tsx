@@ -13,6 +13,7 @@ import {
   MoreVertIcon,
   RestoreFromTrashIcon,
   SearchIcon,
+  SplitIcon,
   VisibilityIcon,
 } from '@/6-shared/ui/Icons'
 import type { TRelatedList } from './relatedLists'
@@ -21,6 +22,8 @@ export type TransactionActions = {
   onCopy: () => void
   onDelete: () => void
   onRestore: () => void
+  /** Absent for operations that cannot be split. */
+  onSplit?: () => void
   onSetViewed: (viewed: boolean) => void
   lists: readonly TRelatedList[]
   onOpenList: (list: TRelatedList) => void
@@ -35,11 +38,16 @@ export function ActionsMenu(
     onCopy,
     onDelete,
     onRestore,
+    onSplit,
     onSetViewed,
     lists,
     onOpenList,
   } = props
-  const { t, i18n } = useTranslation(['transaction', 'transactionContextMenu'])
+  const { t, i18n } = useTranslation([
+    'transaction',
+    'transactionContextMenu',
+    'transactionSplit',
+  ])
   const popup = usePopup()
   const counts = useListCounts(lists, popup.open)
   const items: MenuItem[] = [
@@ -50,6 +58,13 @@ export function ActionsMenu(
       onSelect: onCopy,
     },
   ]
+  if (onSplit)
+    items.push({
+      id: 'split',
+      start: <SplitIcon />,
+      label: t('transactionSplit:action'),
+      onSelect: onSplit,
+    })
   if (!deleted)
     items.push({
       id: 'viewed',

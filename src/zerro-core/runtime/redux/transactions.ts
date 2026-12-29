@@ -1,6 +1,7 @@
 export {
   applyChangesToTransaction as update,
   bulkEditTransactions as bulkEdit,
+  canSplitTransaction as selectCanSplit,
   combineTransactionsToIncome as combineToIncome,
   combineTransactionsToOutcome as combineToOutcome,
   createPosting,
@@ -11,12 +12,14 @@ export {
   recreateTransaction as recreate,
   restoreTransaction as restore,
   setTransactionsViewed as setViewed,
+  splitTransaction as split,
 } from './commands'
 export type {
   TCreateMerchantReference,
   TCreatePostingInput,
   TCreateTransferInput,
   TOriginalAmount,
+  TSplitPart,
 } from '../../internal/domain/zenmoney/entities/transactions'
 import { useCallback } from 'react'
 import { useAppSelector } from '@/store'
@@ -41,6 +44,7 @@ export const useType = () => {
 }
 export {
   compareTransactionDates,
+  getSplitRemainder,
   getTransactionPayeeName as getPayeeName,
   getTransactionType as getType,
   isTransactionViewed as isViewed,

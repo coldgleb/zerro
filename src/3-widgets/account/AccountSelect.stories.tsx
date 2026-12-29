@@ -137,7 +137,7 @@ export const Single: Story = {
       ).not.toBeInTheDocument()
     })
     await step('Search archives and retain a selected archive', async () => {
-      const input = body.getByRole('combobox', { name: 'From account' })
+      const input = await body.findByRole('combobox', { name: 'From account' })
       await userEvent.type(input, 'Щдв')
       await expect(input).toHaveValue('Щдв')
       await expect(body.getByRole('group', { name: 'Archived' })).toBeVisible()
@@ -145,7 +145,7 @@ export const Single: Story = {
       await expect(canvas.getByLabelText('Selection')).toHaveTextContent('old')
       await userEvent.click(trigger)
       await expect(
-        body.getByRole('option', { name: /^Old bank/ })
+        await body.findByRole('option', { name: /^Old bank/ })
       ).toHaveAttribute('aria-selected', 'true')
     })
   },
@@ -224,6 +224,10 @@ export const Balances: Story = {
     await expect(body.getByRole('option', { name: /^Bank/ })).toHaveTextContent(
       '−42,50 EUR'
     )
+    // The store holds cash first; the list puts it last.
+    const [first, second] = body.getAllByRole('option')
+    await expect(first).toHaveTextContent(/^Bank/)
+    await expect(second).toHaveTextContent(/^Cash/)
     await userEvent.click(body.getByRole('button', { name: 'Show archived' }))
     await expect(
       await body.findByRole('option', { name: /^Old bank/ })

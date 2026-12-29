@@ -12,7 +12,7 @@ import { SwitchField } from '@/6-shared/ui/kit/Switch'
 import { AddIcon } from '@/6-shared/ui/Icons'
 import { Textarea } from '@/6-shared/ui/kit/Textarea'
 import { useAccountOptions } from '@/3-widgets/account/useAccountOptions'
-import { getUnitLabel } from '@/3-widgets/bonus/unitLabel'
+import { getUnitLabel, isRubleUnit } from '@/3-widgets/bonus/unitLabel'
 import { useAppCommand } from '@/store'
 import { core } from '@/zerro-core/redux'
 import {
@@ -61,11 +61,20 @@ export function ProgramDialog({ id }: { id?: string }) {
     {
       selectedIds: draft.payout ? [draft.payout] : [],
       excludeIds: draft.manual ? [] : draft.accounts,
-      byBank: true,
     },
     t('payout')
   )
-  const { payout, start, archived, manual, ...rest } = draft
+  const {
+    payout,
+    start,
+    archived,
+    manual,
+    minTransfer: enteredMinimum,
+    ...rest
+  } = draft
+  // Other units never become rubles, so a stored minimum is dropped on save.
+  const transferable = isRubleUnit(draft.unit)
+  const minTransfer = transferable ? enteredMinimum : undefined
   const creating = payout === newPayout
   const payoutTitle = (payoutName ?? draft.name).trim()
   const duplicatePayout =
@@ -86,6 +95,7 @@ export function ProgramDialog({ id }: { id?: string }) {
     !!draft.name.trim() &&
     (manual ? merchants.length > 0 : draft.accounts.length > 0) &&
     draft.unitRate > 0 &&
+    (minTransfer ?? 1) > 0 &&
     draft.rounding.step > 0
 
   const save = () => {
@@ -102,10 +112,12 @@ export function ProgramDialog({ id }: { id?: string }) {
           ...(manual && { accounts: [], manual: { merchants } }),
           ...(start && { start }),
           ...(archived && { archived }),
+          ...(minTransfer && { minTransfer }),
         },
         unset: [
           ...(start ? [] : (['start'] as const)),
           ...(archived ? [] : (['archived'] as const)),
+          ...(minTransfer ? [] : (['minTransfer'] as const)),
         ],
         // A new document needs both sections to be readable.
         ...(stored ? {} : { categories: {}, exceptions: {} }),
@@ -232,6 +244,15 @@ export function ProgramDialog({ id }: { id?: string }) {
             onChange={unitRate => edit({ unitRate })}
           />
         </div>
+        {transferable && (
+          <AmountInput
+            label={t('minTransfer')}
+            labelMode="floating"
+            value={minTransfer ?? 0}
+            onChange={value => edit({ minTransfer: value || undefined })}
+            description={t('minTransferHint')}
+          />
+        )}
         {!manual && (
           <RoundingFields
             value={draft.rounding}

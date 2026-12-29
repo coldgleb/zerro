@@ -57,6 +57,8 @@ const bonusProgramSettingsSchema = z
     /** Rubles in one bonus unit. */
     unitRate: z.number().finite().positive(),
     unit: z.string(),
+    /** Smallest transfer from the bonus account to rubles, in bonus units. */
+    minTransfer: z.number().finite().positive().optional(),
     rounding: bonusRoundingSchema,
     /** Purchases before this day are ignored. */
     start: day.optional(),
@@ -155,7 +157,9 @@ export const bonusIntentSchemas = [
       type: z.literal('bonuses.patchProgram'),
       programId: id,
       set: bonusProgramSettingsSchema.partial().optional(),
-      unset: z.array(z.enum(['start', 'archived', 'manual'])).optional(),
+      unset: z
+        .array(z.enum(['start', 'archived', 'manual', 'minTransfer']))
+        .optional(),
       categories: z.record(id, bonusCategorySchema.nullable()).optional(),
       exceptions: z.record(id, bonusExceptionSchema.nullable()).optional(),
     })

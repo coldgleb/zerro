@@ -39,6 +39,7 @@ export type AnalyticsEventMap = {
   transaction_edited: { source: 'preview' }
   transaction_recreated: { source: 'preview' }
   transaction_restored: { source: 'context_menu' | 'preview' }
+  transaction_split: { source: 'preview' }
   transaction_tags_changed: {
     mode: 'bulk'
     source: 'bulk_modal' | 'bulk_toolbar'

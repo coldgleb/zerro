@@ -58,6 +58,7 @@ import { DateTimeField } from './DateTimeField'
 import { MerchantField } from './MerchantField'
 import { TypeSelect, draftTypes } from './TypeSelect'
 import { Receipt } from './Receipt'
+import { SplitDialog } from './SplitDialog'
 import { Map } from './Map'
 import type {
   TCreateDraftDefaults,
@@ -249,6 +250,9 @@ const TransactionEditor = ({
   const merchants = core.merchants.useAll()
   const instruments = core.instruments.useAll()
   const debtAccountId = useAppSelector(core.accounts.selectDebtAccountId)
+  const canSplit = useAppSelector(state =>
+    core.transactions.selectCanSplit(state, id)
+  )
 
   const excludedAccounts = debtAccountId ? [debtAccountId] : []
   const options = useMemo(
@@ -366,7 +370,11 @@ const TransactionEditor = ({
   }
 
   // Complete inputs apply a valid draft. A debt without a counterparty stays pending until edited or closed.
-  const save = (next: TTransactionDraft, leaving = false) => {
+  // Returns the new ID when the edit replaced the transaction.
+  const save = (
+    next: TTransactionDraft,
+    leaving = false
+  ): TTransactionId | undefined => {
     if (!tr) return
     // A blur may already have applied this draft, or sync/Undo may have
     // replaced its source before the owner's close notification arrives.
@@ -388,10 +396,23 @@ const TransactionEditor = ({
       )
       track('transaction_recreated', { source: 'preview' })
       if (!leaving) onOpenOther(newId)
+      return newId
     } else if (Object.keys(changes).length || newMerchant) {
       update({ id, ...changes }, newMerchant ?? undefined)
       track('transaction_edited', { source: 'preview' })
     }
+  }
+
+  /** Unfinished edits are saved first, so that the current sum is split. A new
+   * time replaces the transaction, and then its copy is split. */
+  const split = () => {
+    if (hasIssues(issues)) {
+      save(draft)
+      return
+    }
+    const target = save(draft) ?? id
+    if (core.transactions.selectCanSplit(store.getState(), target))
+      ask(<SplitDialog id={target} />)
   }
 
   const commit = (next: TTransactionDraft) => {
@@ -546,6 +567,7 @@ const TransactionEditor = ({
               track('transaction_restored', { source: 'preview' })
               onClose()
             }}
+            onSplit={canSplit ? split : undefined}
             onSetViewed={viewed => {
               setViewed([id], viewed)
               track('transaction_viewed_changed', {

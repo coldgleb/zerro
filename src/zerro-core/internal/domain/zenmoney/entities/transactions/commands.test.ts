@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   makeAccount,
   makeStore,
+  makeTag,
   makeTransaction,
 } from '../../../../../support/testing/zenmoneyTestData'
 import { applyPatch } from '../../model/applyPatch'
@@ -13,6 +14,7 @@ import {
   compileDeleteTransactionsPermanently,
   compileMergeTransactionsAsTransfer,
   compileRestoreTransaction,
+  compileSplitTransaction,
 } from './commands'
 import { makeTransaction as makeCoreTransaction } from './factory'
 
@@ -422,5 +424,157 @@ describe('zenmoney transaction commands', () => {
     expect(() =>
       compileDeleteTransactions(makeStore().transaction, 'missing')
     ).toThrow('Transaction not found')
+  })
+})
+
+describe('splitting a transaction', () => {
+  const splitStore = (
+    source: Parameters<typeof makeTransaction>[0],
+    parts: Parameters<typeof compileSplitTransaction>[2]
+  ) => {
+    const data = makeStore({
+      account: {
+        card: makeAccount({ id: 'card' }),
+        cash: makeAccount({ id: 'cash' }),
+        debt: makeAccount({ id: 'debt', type: 'debt' }),
+      },
+      tag: {
+        food: makeTag({ id: 'food' }),
+        home: makeTag({ id: 'home' }),
+      },
+      transaction: {
+        tr: makeTransaction({
+          id: 'tr',
+          incomeAccount: 'card',
+          outcomeAccount: 'card',
+          ...source,
+        }),
+      },
+    })
+    let next = 0
+    const { transaction } = compileSplitTransaction(data, 'tr', parts, {
+      now: () => 5000,
+      uuid: () => `part-${++next}`,
+    })
+    return transaction
+  }
+
+  it('keeps the bank link on the first part and copies the purchase to the others', () => {
+    const shared = {
+      created: 1000,
+      date: '2026-12-10',
+      payee: 'Shop',
+      originalPayee: 'SHOP 42',
+      merchant: 'shop',
+      comment: '[MCC 5411]',
+      mcc: 5411,
+      latitude: 55.7,
+      longitude: 37.6,
+      viewed: false,
+      incomeInstrument: 2,
+      outcomeInstrument: 2,
+    } as const
+    const [first, second, ...rest] = splitStore(
+      {
+        ...shared,
+        outcome: 500,
+        tag: ['food'],
+        hold: true,
+        outcomeBankID: 'bank-1',
+        incomeBankID: 'bank-2',
+        qrCode: 'receipt',
+        reminderMarker: 'marker',
+      },
+      [
+        { amount: 300, tagIds: ['food'] },
+        { amount: 200, tagIds: ['home'] },
+      ]
+    )
+    expect(rest).toEqual([])
+    expect(first).toEqual({
+      id: 'tr',
+      outcome: 300,
+      tag: ['food'],
+      opIncome: 0,
+      opOutcome: 0,
+    })
+    expect(second).toMatchObject({
+      ...shared,
+      id: 'part-1',
+      income: 0,
+      outcome: 200,
+      incomeAccount: 'card',
+      outcomeAccount: 'card',
+      tag: ['home'],
+      hold: false,
+      outcomeBankID: null,
+      incomeBankID: null,
+      qrCode: null,
+      reminderMarker: null,
+    })
+  })
+
+  it('splits an income', () => {
+    expect(
+      splitStore({ income: 2500 }, [{ amount: 2000 }, { amount: 500 }])
+    ).toMatchObject([
+      { id: 'tr', income: 2000, tag: null },
+      { id: 'part-1', income: 500, outcome: 0, tag: null },
+    ])
+  })
+
+  it('accepts three parts whose kopecks do not add up in binary', () => {
+    const amounts = [0.1, 0.2, 0.0001]
+    expect(
+      splitStore(
+        { outcome: 0.3001 },
+        amounts.map(amount => ({ amount }))
+      ).map(part => part.outcome)
+    ).toEqual(amounts)
+  })
+
+  it('shares the amount in the purchase currency without a remainder', () => {
+    const parts = splitStore(
+      { outcome: 900, opOutcome: 10, opOutcomeInstrument: 3 },
+      [{ amount: 300 }, { amount: 300 }, { amount: 300 }]
+    )
+    expect(parts.map(part => part.opOutcome)).toEqual([3.33, 3.33, 3.34])
+    expect(parts[1]).toMatchObject({ opOutcomeInstrument: 3 })
+  })
+
+  it.each([
+    ['one part', [100]],
+    ['a smaller sum', [60, 39.99]],
+    ['a larger sum', [60, 40.01]],
+    ['a zero part', [100, 0]],
+    ['a negative part', [110, -10]],
+    ['an invalid number', [100, NaN]],
+    ['too many decimals', [99.99999, 0.00001]],
+  ])('rejects %s', (_, amounts) => {
+    expect(() =>
+      splitStore(
+        { outcome: 100 },
+        amounts.map(amount => ({ amount }))
+      )
+    ).toThrow()
+  })
+
+  it('rejects an unknown category', () => {
+    expect(() =>
+      splitStore({ outcome: 100 }, [
+        { amount: 50, tagIds: ['missing'] },
+        { amount: 50 },
+      ])
+    ).toThrow(/tag not found/)
+  })
+
+  it.each([
+    ['a transfer', { income: 100, outcome: 100, incomeAccount: 'cash' }],
+    ['a debt', { income: 100, outcome: 100, incomeAccount: 'debt' }],
+    ['a deleted expense', { outcome: 100, deleted: true }],
+  ])('rejects %s', (_, source) => {
+    expect(() => splitStore(source, [{ amount: 50 }, { amount: 50 }])).toThrow(
+      /Only an income or an expense/
+    )
   })
 })

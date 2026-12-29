@@ -55,7 +55,7 @@ export function compileSettleBonuses(
       if (!isAccruable(item)) return false
       if (!before) return !isBacklog(item) && !waitsForCode(after.data, item)
       return (
-        !isSameBonus(before.plan.byId[item.id], item) &&
+        !isSameBonus(findEarlier(before.plan, item), item) &&
         (!!item.entry || !isBacklog(item))
       )
     })
@@ -70,6 +70,13 @@ const waitsForCode = (data: TDataStore, item: TBonusItem) =>
   item.transactionIds.some(
     id => getBareMcc(data.transaction[id]?.comment) !== undefined
   )
+
+/** A split can change which part names the purchase. */
+const findEarlier = (plan: TBonusPlan, item: TBonusItem) =>
+  plan.byId[item.id] ??
+  item.transactionIds
+    .flatMap(id => plan.byTransaction[id] ?? [])
+    .find(({ programId, promo }) => programId === item.programId && !promo)
 
 const isSameBonus = (a: TBonusItem | undefined, b: TBonusItem) =>
   !!a &&

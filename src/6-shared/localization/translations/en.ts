@@ -655,6 +655,8 @@ export const en: typeof ru = {
     thresholdHint:
       'Below this amount the bonuses of the month burn. Purchases with an MCC count, except for exceptions and less refunds.',
     thresholdSpent: 'Spending for bonuses',
+    transfer: 'Transfer to rubles',
+    transferShort: 'Transfer',
     thresholdProgress: '{{spent}} of {{amount}}',
     burn: 'Burned bonuses',
     burnHint:
@@ -847,6 +849,9 @@ export const en: typeof ru = {
     openingBalanceHint: 'The balance without cashback that Zerro will accrue.',
     unit: 'Unit',
     unitRate: 'Rubles per unit',
+    minTransfer: 'Minimum transfer to rubles',
+    minTransferHint:
+      'In units of the program. Leave it empty if there is no minimum.',
     start: 'Start date',
     startDetails: 'Earlier purchases are ignored.',
     roundBase: 'Round',
@@ -1092,6 +1097,7 @@ export const en: typeof ru = {
     verb_transactionRestored: 'Transaction restored',
     verb_transactionsViewed: 'Transactions marked as seen',
     verb_transactionsBulkEdited: 'Transactions edited in bulk',
+    verb_transactionSplit: 'Transaction split',
     verb_transactionsCombinedOutcome: 'Transactions combined into an expense',
     verb_transactionsCombinedIncome: 'Transactions combined into an income',
     verb_transactionsMergedTransfer: 'Transactions merged into a transfer',
@@ -1226,6 +1232,20 @@ export const en: typeof ru = {
     issue_sameAccount: 'Choose two different accounts',
     issue_debtor: 'Say who owes it',
     fullEmptyState: 'Select a transaction to see details',
+  },
+
+  transactionSplit: {
+    action: 'Split',
+    title: 'Split transaction',
+    total: 'Whole amount: {{amount}}',
+    part: 'Part {{number}}',
+    remainder: 'Remainder',
+    add: 'Add part',
+    remove: 'Remove part {{number}}',
+    nothingLeft: 'Nothing is left for the last part',
+    tooMuch: 'The parts exceed the whole amount by {{amount}}',
+    cancel: 'Cancel',
+    save: 'Split',
   },
 
   transactionsBulkEdit: {

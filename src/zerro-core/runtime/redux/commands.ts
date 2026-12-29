@@ -18,14 +18,18 @@ import {
   compileDeleteTransactionsPermanently,
   compileMergeTransactionsAsTransfer,
   compileRestoreTransaction,
+  compileSplitTransaction,
+  isSplittable,
   type TBulkEditTransactionsInput,
   type TCreatePostingInput,
   type TCreateTransferInput,
   type TCreateTransactionReceipt,
+  type TSplitPart,
   type TTransactionId,
   type TTransactionEditablePatch,
   type TTransactionRecreatePatch,
 } from '../../internal/domain/zenmoney/entities/transactions'
+import { getDebtAccountId } from '../../internal/domain/zenmoney/entities/accounts'
 import { compileCreateMerchant } from '../../internal/domain/zenmoney/entities/merchants'
 import {
   compileDeleteReminder,
@@ -566,6 +570,39 @@ export function bulkEditTransactions(
       }),
     }
   }, label)
+}
+
+/** Accruals are excluded: a bonus follows one income with its whole amount. */
+export function canSplitTransaction(
+  state: RootState,
+  id: TTransactionId
+): boolean {
+  const data = selectData(state)
+  const transaction = data.transaction[id]
+  return (
+    !!transaction &&
+    isSplittable(transaction, getDebtAccountId(data.account)) &&
+    !graph.bonusEntries(data).some(({ posting }) => posting?.id === id) &&
+    !graph.bonusPlan(data).items.some(({ posting }) => posting?.id === id)
+  )
+}
+
+/** One command for all parts, so that one undo joins them again. */
+export function splitTransaction(id: TTransactionId, parts: TSplitPart[]) {
+  return executeReduxCommandWithStatus(
+    (state, ctx) => {
+      if (!canSplitTransaction(state, id))
+        throw new Error('This transaction cannot be split')
+      const data = selectData(state)
+      return {
+        operations: entityOperations(
+          data,
+          compileSplitTransaction(data, id, parts, ctx)
+        ),
+      }
+    },
+    { label: { verb: 'transaction-split', args: { id } } }
+  )
 }
 
 export function combineTransactionsToOutcome(ids: TTransactionId[]): AppThunk {

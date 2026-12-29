@@ -31,6 +31,7 @@ export const commandVerbs = [
   'transaction-restored',
   'transactions-viewed',
   'transactions-bulk-edited',
+  'transaction-split',
   'transactions-combined-outcome',
   'transactions-combined-income',
   'transactions-merged-transfer',
