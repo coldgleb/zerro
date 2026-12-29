@@ -22,6 +22,7 @@
     "vitest.storybook.config.ts",
     "tools/**/*.test.ts",
     "server/**/*.ts",
+    "api/**/*.ts",
     ".storybook/main.ts",
     ".storybook/manager.ts"
   ]

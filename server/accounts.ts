@@ -7,7 +7,6 @@ import {
   scrypt,
   timingSafeEqual,
 } from 'node:crypto'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 
 /**
  * One owner, one file. The Zenmoney token is encrypted with a random data key.
@@ -29,23 +28,10 @@ type TSession = { id: string; key: string; expires: number }
 export type TEndpoint = 'ru' | 'app'
 export type TSavedToken = { token: string | null; endpoint: TEndpoint }
 
+export const MIN_PASSWORD = 12
 export const SESSION_SECONDS = 90 * 24 * 60 * 60
+const EXTEND_AFTER = 24 * 60 * 60 * 1000
 const MAX_SESSIONS = 20
-
-export function readState(file: string): TState | null {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8')) as TState
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw error
-  }
-}
-
-export function writeState(file: string, state: TState) {
-  const draft = `${file}.${process.pid}.tmp`
-  writeFileSync(draft, JSON.stringify(state), { mode: 0o600, flush: true })
-  renameSync(draft, file)
-}
 
 /** A new password ends every session and drops the token it protected. */
 export async function createState(
@@ -112,8 +98,11 @@ export function findSession(state: TState, cookie: string, now: number) {
   return { id, dataKey: open(session.key, sessionKey(secret)) }
 }
 
+/** At most once a day: hosted storage limits the number of writes. */
 export function extendSession(state: TState, id: string, now: number): TState {
   const expires = now + SESSION_SECONDS * 1000
+  const session = state.sessions.find(item => item.id === id)
+  if (!session || expires - session.expires < EXTEND_AFTER) return state
   return {
     ...state,
     sessions: state.sessions.map(item =>
@@ -152,7 +141,7 @@ function deriveKeys(password: string, salt: Buffer) {
   })
 }
 
-function sha256(value: string | Buffer) {
+export function sha256(value: string | Buffer) {
   return createHash('sha256').update(value).digest()
 }
 

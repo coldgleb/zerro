@@ -907,7 +907,17 @@ export const en: typeof ru = {
     checking: 'Checking…',
     denied: 'Wrong login or password.',
     throttled: 'Too many attempts. Try again in 15 minutes.',
-    not_configured: 'The login and password are not set on the server yet.',
+    not_configured: 'The setup code is not set on the hosting yet.',
+    configured:
+      'The login and password are already set. Reload the page and sign in.',
+    short_password: 'The password needs at least 12 characters.',
+    setupHint:
+      'This site has no login and password yet. Enter the setup code you saved on the hosting and choose a password.',
+    setupCode: 'Setup code',
+    wrongSetupCode: 'Wrong setup code.',
+    repeatPassword: 'Repeat the password',
+    passwordsDiffer: 'The passwords do not match.',
+    create: 'Save and sign in',
     unavailable: 'Could not reach the server. Try again.',
   },
 

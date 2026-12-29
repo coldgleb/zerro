@@ -92,6 +92,19 @@ it('versions the deployed SHA along the first parents, including after a shallow
   await checkBuild(root, nextMinor, '2.4.0')
 })
 
+it('uses package metadata in a repository without release tags', async () => {
+  const root = shallowClone('untagged')
+  const untagged = join(temp, 'untagged-source')
+  git(temp, 'clone', '--no-tags', remote, untagged)
+  git(root, 'config', '--unset', `url.${remote}.insteadOf`)
+  git(root, 'config', `url.${pathToFileURL(untagged).href}.insteadOf`, github)
+  vi.stubEnv('VERCEL_ENV', 'production')
+  vi.stubEnv('VERCEL_GIT_COMMIT_REF', 'master')
+  vi.stubEnv('VERCEL_GIT_REPO_OWNER', 'example')
+  vi.stubEnv('VERCEL_GIT_REPO_SLUG', 'version-test')
+  await checkBuild(root, nextMinor, pkg.version)
+})
+
 it.each([
   ['preview', 'master'],
   ['production', 'beta'],

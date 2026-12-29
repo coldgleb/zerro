@@ -1,20 +1,22 @@
-import { createServer } from 'node:http'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import { timingSafeEqual } from 'node:crypto'
 import { isIPv6 } from 'node:net'
 import {
   addSession,
   checkPassword,
+  createState,
   extendSession,
   findSession,
-  readState,
+  MIN_PASSWORD,
   readToken,
   removeSession,
   saveToken,
   SESSION_SECONDS,
-  writeState,
+  sha256,
 } from './accounts.ts'
-import type { TEndpoint } from './accounts.ts'
+import type { TEndpoint, TSavedToken, TState } from './accounts.ts'
 import { isCardPath, loadCardPage } from './cardPage.ts'
+import { ConflictError } from './store.ts'
+import type { TStore } from './store.ts'
 
 const COOKIE = '__Host-zerro_session'
 const MAX_BODY = 4096
@@ -23,6 +25,8 @@ const FAILURE_WINDOW = 15 * 60 * 1000
 const MAX_WAITING_LOGINS = 5
 const MAX_CARD_PAGES = 20
 const CARD_PAGES_WINDOW = 60 * 60 * 1000
+const MIN_SETUP_CODE = 12
+const MAX_WRITES = 4
 
 class HttpError extends Error {
   status: number
@@ -32,12 +36,29 @@ class HttpError extends Error {
   }
 }
 
+type TReply = { body: object; cookie?: string }
+
+type TOptions = {
+  store: TStore
+  /** The header with the visitor's address, set by the proxy in front. */
+  clientHeader: string
+  /** Lets the owner set the first login and password from the sign-in page. */
+  setupCode?: string
+  now?: () => number
+  fetchPage?: typeof fetch
+}
+
 /** Never log request bodies or cookies: they carry the password and token. */
-export function createApp(
-  file: string,
-  now: () => number = Date.now,
-  fetchPage: typeof fetch = fetch
-) {
+export function createApp({
+  store,
+  clientHeader,
+  setupCode = '',
+  now = Date.now,
+  fetchPage = fetch,
+}: TOptions) {
+  // Limits are kept in memory: saving each failure would let a stranger use up
+  // the writes of hosted storage. Several instances count separately, so the
+  // hosting adds its own limit in front.
   let cardPages: number[] = []
   const failures = new Map<string, number[]>()
   let waiting = 0
@@ -61,43 +82,92 @@ export function createApp(
     return failures.get(client) ?? []
   }
 
-  function requireState() {
-    const state = readState(file)
-    if (!state) throw new HttpError(503, 'not_configured')
-    return state
-  }
-
-  function requireSession(request: IncomingMessage) {
-    const state = requireState()
-    const cookie = readCookie(request)
-    const session = cookie && findSession(state, cookie, now())
-    if (!session) throw new HttpError(401, 'denied')
-    return { state, cookie, ...session }
-  }
-
-  async function logIn(request: IncomingMessage, response: ServerResponse) {
-    const { login, password } = await readBody(request)
-    if (typeof login !== 'string' || typeof password !== 'string')
-      throw new HttpError(400, 'bad_request')
-    const client = clientOf(request)
-
+  /** Runs one guess at a secret; null from it means a wrong guess. */
+  function guarded<T>(request: Request, guess: () => Promise<T | null>) {
+    const client = clientOf(request, clientHeader)
     return inTurn(async () => {
       const recent = recentFailures(client)
       if (recent.length >= MAX_FAILURES) throw new HttpError(429, 'throttled')
-      const checked = requireState()
-      const dataKey = await checkPassword(checked, login, password)
-      if (!dataKey) {
+      const result = await guess()
+      if (result === null) {
         failures.set(client, [...recent, now()])
         throw new HttpError(401, 'denied')
       }
       failures.delete(client)
-      // Hashing took a while: another request may have changed the file.
-      const state = requireState()
-      if (state.salt !== checked.salt) throw new HttpError(401, 'denied')
-      const session = addSession(state, dataKey, now())
-      writeState(file, session.state)
-      setCookie(response, session.cookie, SESSION_SECONDS)
-      return readToken(state, dataKey)
+      return result
+    })
+  }
+
+  async function requireSnapshot() {
+    const snapshot = await store.read()
+    if (!snapshot) throw new HttpError(503, 'not_configured')
+    return snapshot
+  }
+
+  /** Applies a change to the latest state, again if another request won. */
+  async function update<T extends { state: TState }>(
+    change: (state: TState) => T
+  ): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      const { state, version } = await requireSnapshot()
+      const changed = change(state)
+      if (changed.state === state) return changed
+      try {
+        await store.write(changed.state, version)
+        return changed
+      } catch (error) {
+        if (!(error instanceof ConflictError) || attempt >= MAX_WRITES)
+          throw error
+      }
+    }
+  }
+
+  function requireSession(state: TState, cookie: string) {
+    const session = findSession(state, cookie, now())
+    if (!session) throw new HttpError(401, 'denied')
+    return session
+  }
+
+  async function logIn(request: Request): Promise<TReply> {
+    const { login, password } = await readBody(request)
+    if (typeof login !== 'string' || typeof password !== 'string')
+      throw new HttpError(400, 'bad_request')
+    return guarded(request, async () => {
+      const checked = (await requireSnapshot()).state
+      const dataKey = await checkPassword(checked, login, password)
+      if (!dataKey) return null
+      const { cookie, state } = await update(state => {
+        // Hashing took a while: the password may have been changed.
+        if (state.salt !== checked.salt) throw new HttpError(401, 'denied')
+        return addSession(state, dataKey, now())
+      })
+      return signedIn(cookie, readToken(state, dataKey))
+    })
+  }
+
+  /** The first login and password. Later the account must be removed first. */
+  async function setUp(request: Request): Promise<TReply> {
+    const { code, login, password } = await readBody(request)
+    if (
+      typeof code !== 'string' ||
+      typeof login !== 'string' ||
+      typeof password !== 'string' ||
+      !login.trim()
+    )
+      throw new HttpError(400, 'bad_request')
+    if (setupCode.length < MIN_SETUP_CODE)
+      throw new HttpError(503, 'not_configured')
+    return guarded(request, async () => {
+      if (!timingSafeEqual(sha256(code), sha256(setupCode))) return null
+      if (password.length < MIN_PASSWORD)
+        throw new HttpError(400, 'short_password')
+      if (await store.read()) throw new HttpError(409, 'configured')
+      const created = await createState(login.trim(), password)
+      const dataKey = await checkPassword(created, login.trim(), password)
+      if (!dataKey) throw new Error('A new password does not open the account')
+      const { cookie, state } = addSession(created, dataKey, now())
+      await store.write(state, null)
+      return signedIn(cookie, readToken(state, dataKey))
     })
   }
 
@@ -116,75 +186,91 @@ export function createApp(
     )
   }
 
-  async function route(request: IncomingMessage, response: ServerResponse) {
-    const url = new URL(request.url ?? '/', 'http://localhost')
+  async function route(request: Request): Promise<TReply> {
+    const url = new URL(request.url)
     const action = `${request.method} ${url.pathname}`
-    if (action === 'GET /api/health') return {}
+    if (action === 'GET /api/health') return { body: {} }
     if (request.method !== 'GET') requireSameOrigin(request)
 
     switch (action) {
       case 'POST /api/login':
-        return logIn(request, response)
+        return logIn(request)
+      case 'POST /api/setup':
+        return setUp(request)
       case 'GET /api/session': {
-        const { state, cookie, id, dataKey } = requireSession(request)
-        writeState(file, extendSession(state, id, now()))
-        setCookie(response, cookie, SESSION_SECONDS)
-        return readToken(state, dataKey)
+        const cookie = requireCookie(request)
+        const { state, dataKey } = await update(state => {
+          const { id, dataKey } = requireSession(state, cookie)
+          return { state: extendSession(state, id, now()), dataKey }
+        })
+        return signedIn(cookie, readToken(state, dataKey))
       }
-      case 'GET /api/card-page':
-        requireSession(request)
-        return getCardPage(url.searchParams.get('path'))
+      case 'GET /api/card-page': {
+        const cookie = requireCookie(request)
+        requireSession((await requireSnapshot()).state, cookie)
+        return { body: await getCardPage(url.searchParams.get('path')) }
+      }
       case 'PUT /api/token': {
         const { token, endpoint } = await readBody(request)
         if (typeof token !== 'string' || !token || !isEndpoint(endpoint))
           throw new HttpError(400, 'bad_request')
-        const { state, dataKey } = requireSession(request)
-        writeState(file, saveToken(state, dataKey, token, endpoint))
-        return {}
+        const cookie = requireCookie(request)
+        await update(state => {
+          const { dataKey } = requireSession(state, cookie)
+          return { state: saveToken(state, dataKey, token, endpoint) }
+        })
+        return { body: {} }
       }
       case 'POST /api/logout': {
-        const state = readState(file)
         const cookie = readCookie(request)
-        const session = state && cookie && findSession(state, cookie, now())
-        if (session) writeState(file, removeSession(state, session.id))
-        setCookie(response, '', 0)
-        return {}
+        if (cookie && (await store.read()))
+          await update(state => {
+            const session = findSession(state, cookie, now())
+            return { state: session ? removeSession(state, session.id) : state }
+          })
+        return { body: {}, cookie: sessionCookie('', 0) }
       }
       default:
         throw new HttpError(404, 'not_found')
     }
   }
 
-  return createServer(async (request, response) => {
+  return async function handle(request: Request): Promise<Response> {
     let status = 200
-    let body: object
+    let reply: TReply
     try {
-      body = await route(request, response)
+      reply = await route(request)
     } catch (error) {
-      if (!(error instanceof HttpError)) console.error(error)
-      status = error instanceof HttpError ? error.status : 500
-      body = { error: error instanceof HttpError ? error.message : 'internal' }
+      const known = error instanceof HttpError
+      if (!known) console.error(error)
+      status = known ? error.status : 500
+      reply = { body: { error: known ? error.message : 'internal' } }
     }
-    response.writeHead(status, {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-      // The rest of an oversized body is not worth reading.
-      ...(status === 413 ? { Connection: 'close' } : {}),
+    return Response.json(reply.body, {
+      status,
+      headers: {
+        'Cache-Control': 'no-store',
+        ...(reply.cookie ? { 'Set-Cookie': reply.cookie } : {}),
+      },
     })
-    response.end(JSON.stringify(body))
-  })
+  }
 }
 
+const signedIn = (cookie: string, saved: TSavedToken): TReply => ({
+  body: saved,
+  cookie: sessionCookie(cookie, SESSION_SECONDS),
+})
+
 /** Sibling subdomains count as the same site for cookies, so check exactly. */
-function requireSameOrigin(request: IncomingMessage) {
-  const { origin, host } = request.headers
+function requireSameOrigin(request: Request) {
+  const origin = request.headers.get('origin')
+  const host = request.headers.get('host')
   if (!origin || !URL.canParse(origin) || new URL(origin).host !== host)
     throw new HttpError(403, 'forbidden')
 }
 
-/** The site's Caddy sets this header itself, a visitor cannot choose it. */
-function clientOf(request: IncomingMessage) {
-  const ip = String(request.headers['x-client-ip'] ?? 'unknown')
+function clientOf(request: Request, header: string) {
+  const ip = request.headers.get(header) ?? 'unknown'
   // One visitor owns a whole IPv6 /64, so count its addresses together.
   return isIPv6(ip) ? ipv6Network(ip) : ip
 }
@@ -205,26 +291,26 @@ function isEndpoint(value: unknown): value is TEndpoint {
   return value === 'ru' || value === 'app'
 }
 
-function readCookie(request: IncomingMessage) {
-  const pairs = request.headers.cookie?.split('; ') ?? []
+function readCookie(request: Request) {
+  const pairs = request.headers.get('cookie')?.split('; ') ?? []
   return pairs
     .find(pair => pair.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1)
 }
 
-function setCookie(response: ServerResponse, value: string, seconds: number) {
-  response.setHeader(
-    'Set-Cookie',
-    `${COOKIE}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Strict`
-  )
+function requireCookie(request: Request) {
+  const cookie = readCookie(request)
+  if (!cookie) throw new HttpError(401, 'denied')
+  return cookie
 }
 
-async function readBody(
-  request: IncomingMessage
-): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = []
+const sessionCookie = (value: string, seconds: number) =>
+  `${COOKIE}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Strict`
+
+async function readBody(request: Request): Promise<Record<string, unknown>> {
+  const chunks: Uint8Array[] = []
   let size = 0
-  for await (const chunk of request as AsyncIterable<Buffer>) {
+  for await (const chunk of request.body ?? []) {
     size += chunk.length
     if (size > MAX_BODY) throw new HttpError(413, 'too_large')
     chunks.push(chunk)

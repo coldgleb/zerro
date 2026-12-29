@@ -1,6 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["api/*.ts", "server/{main,setPassword}.ts"],
   "project": [
+    "api/**/*.ts",
+    "server/**/*.ts",
     "src/**/*.{ts,tsx}",
     "stories/**/*.{ts,tsx}",
     ".storybook/**/*.{ts,tsx}",

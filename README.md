@@ -30,4 +30,4 @@ git tag -a v2.1.0 -m v2.1.0
 git push --atomic origin master refs/tags/v2.1.0
 ```
 
-Local and preview builds use the package version.
+Local and preview builds use the package version. So does a repository without such tags.
