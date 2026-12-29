@@ -11,24 +11,29 @@ export function CurrencyBackground({
   settings,
   ref,
   onCollapse,
+  onCollapseFailed,
 }: {
   settings?: Partial<CurrencySettings>
   ref?: Ref<CurrencyBackgroundHandle>
   onCollapse?: () => void
+  onCollapseFailed?: () => void
 }) {
   const { mode } = useColorScheme()
   const canvas = useRef<HTMLCanvasElement>(null)
   const renderer = useRef<ReturnType<typeof startCurrencyBackground>>(undefined)
-  const onCollapseRef = useRef(onCollapse)
+  const callbacks = useRef({ onCollapse, onCollapseFailed })
 
   useEffect(() => {
-    onCollapseRef.current = onCollapse
-  }, [onCollapse])
+    callbacks.current = { onCollapse, onCollapseFailed }
+  }, [onCollapse, onCollapseFailed])
 
   useEffect(() => {
     if (!canvas.current) return
-    const controller = startCurrencyBackground(canvas.current, mode, () =>
-      onCollapseRef.current?.()
+    const controller = startCurrencyBackground(
+      canvas.current,
+      mode,
+      () => callbacks.current.onCollapse?.(),
+      () => callbacks.current.onCollapseFailed?.()
     )
     renderer.current = controller
     return () => {

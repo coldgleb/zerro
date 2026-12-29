@@ -71,6 +71,9 @@ export default function Auth() {
         onCollapse={() =>
           toast.add({ type: 'success', title: t('systemFell') })
         }
+        onCollapseFailed={() =>
+          toast.add({ type: 'error', title: t('systemHeld') })
+        }
       />
       <div className="absolute top-4 right-4 z-20 flex items-center gap-1">
         <Button

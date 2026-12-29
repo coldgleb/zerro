@@ -14,6 +14,7 @@ export const en: typeof ru = {
     pageNotFound: 'Page not found.',
     returnToApp: 'Return to the app',
     systemFell: 'The financial system has fallen',
+    systemHeld: 'Could not bring the system down. Reload the page',
     authHeading: 'An independent Zenmoney web app with envelope budgeting',
     btnAbout: 'About the project',
     btnDemoMode: 'Demo',
