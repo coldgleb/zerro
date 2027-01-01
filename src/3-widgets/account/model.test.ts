@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AccountType } from '@/6-shared/types'
-import { accountChoices, sortByBank } from './model'
+import { accountChoices, groupByBank, sortByBank } from './model'
 const accounts = [
   { id: 'cash', title: 'Cash', archive: false, fxCode: 'EUR' },
   { id: 'old', title: 'Old bank', archive: true, fxCode: 'USD' },
@@ -111,6 +111,35 @@ describe('sortByBank', () => {
       'Broker',
       'Unknown',
       'Wallet',
+    ])
+  })
+})
+
+describe('groupByBank', () => {
+  it('orders banks by name, keeps account order and puts bankless last', () => {
+    const account = (
+      id: string,
+      company: number | null,
+      type = AccountType.Ccard
+    ) => ({ id, company, type })
+    const groups = groupByBank(
+      [
+        account('wallet', 1, AccountType.Cash),
+        account('t-rich', 2),
+        account('a-rich', 1),
+        account('broker', null),
+        account('t-poor', 2),
+        account('unknown', 9),
+        account('a-poor', 1),
+      ],
+      { 1: { title: 'Alfa' }, 2: { title: 'T-Bank' } }
+    )
+    expect(
+      groups.map(({ bank, accounts }) => [bank, accounts.map(a => a.id)])
+    ).toEqual([
+      ['Alfa', ['a-rich', 'a-poor']],
+      ['T-Bank', ['t-rich', 't-poor']],
+      [undefined, ['wallet', 'broker', 'unknown']],
     ])
   })
 })

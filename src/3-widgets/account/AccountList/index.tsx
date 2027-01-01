@@ -12,7 +12,9 @@ import { addFxAmount } from '@/6-shared/helpers/money'
 import { toISOMonth } from '@/6-shared/helpers/date'
 
 import { DisplayAmount } from '@/3-widgets/DisplayAmount'
-import { Account } from './components'
+import { useAppSelector } from '@/store'
+import { groupByBank } from '../model'
+import { Account, BankSubheader } from './components'
 
 export default function AccountList({
   className = '',
@@ -56,9 +58,7 @@ export default function AccountList({
           }
           amount={getTotal(inBudget)}
         />
-        {inBudgetActive.map(acc => (
-          <Account key={acc.id} account={acc} size={size} />
-        ))}
+        <BankGroups accs={inBudgetActive} size={size} />
         <ArchivedList accs={inBudgetArchived} size={size} />
       </div>
 
@@ -72,13 +72,30 @@ export default function AccountList({
           }
           amount={getTotal(savings)}
         />
-        {savingsActive.map(acc => (
-          <Account key={acc.id} account={acc} size={size} />
-        ))}
+        <BankGroups accs={savingsActive} size={size} />
         <ArchivedList accs={savingsArchived} size={size} />
       </div>
     </div>
   )
+}
+
+const BankGroups: FC<{
+  accs: core.accounts.TAccountPopulated[]
+  size: ListRowSize
+}> = ({ accs, size }) => {
+  const { t } = useTranslation('accounts')
+  const companies = useAppSelector(core.accounts.selectCompanies)
+  return groupByBank(accs, companies).map(({ bank, accounts }) => {
+    const name = bank ?? t('noBank')
+    return (
+      <div key={bank ?? ''} role="group" aria-label={name}>
+        <BankSubheader name={name} amount={getTotal(accounts)} size={size} />
+        {accounts.map(acc => (
+          <Account key={acc.id} account={acc} size={size} />
+        ))}
+      </div>
+    )
+  })
 }
 
 const ArchivedList: FC<{
@@ -99,9 +116,7 @@ const ArchivedList: FC<{
     <>
       <Collapse open={visible}>
         <div className="relative flex flex-col py-2">
-          {accs.map(acc => (
-            <Account key={acc.id} account={acc} size={size} />
-          ))}
+          <BankGroups accs={accs} size={size} />
         </div>
       </Collapse>
       <ListRowButton

@@ -259,6 +259,7 @@ export const en: typeof ru = {
     archived: 'Archived',
     hideArchived: 'Hide archived',
     showArchived: 'Show archived',
+    noBank: 'No bank',
   },
 
   analytics: {
