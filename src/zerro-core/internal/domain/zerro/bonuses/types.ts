@@ -107,7 +107,10 @@ const bonusLimitSchema = z
     program: id,
     category: id.optional(),
     account: id.optional(),
+    /** In bonus units, or in rubles for a limit on purchases. */
     amount,
+    /** Limits the purchases that earn bonuses instead of the bonuses. */
+    spending: z.literal(true).optional(),
     from: day.optional(),
     to: day.optional(),
   })

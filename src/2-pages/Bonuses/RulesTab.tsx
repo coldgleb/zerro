@@ -343,20 +343,22 @@ function ProgramCard(props: {
                   </ListRowButton>
                   {limits
                     .filter(([, limit]) => limit.category === categoryId)
-                    .map(([limitId, { account, from, to, amount }]) => (
+                    .map(([limitId, limit]) => (
                       <ListRowButton
                         key={limitId}
                         size="sm"
                         className="-mt-2 min-h-0 px-4 py-1.5 text-ui-14 text-ui-secondary"
-                        end={<BonusAmount value={amount} unit={program.unit} />}
+                        end={<LimitAmount limit={limit} unit={program.unit} />}
                         onClick={() => editLimit(limitId)}
                       >
                         {[
-                          t('limit'),
+                          t(limit.spending ? 'spendingLimit' : 'limit'),
                           getScope({
-                            ...(account && { accounts: [account] }),
-                            from,
-                            to,
+                            ...(limit.account && {
+                              accounts: [limit.account],
+                            }),
+                            from: limit.from,
+                            to: limit.to,
                           }),
                         ]
                           .filter(Boolean)
@@ -418,7 +420,8 @@ function ProgramCard(props: {
             {otherLimits.map(([limitId, limit]) => (
               <ListRowButton
                 key={limitId}
-                end={<BonusAmount value={limit.amount} unit={program.unit} />}
+                description={limit.spending ? t('spendingLimit') : undefined}
+                end={<LimitAmount limit={limit} unit={program.unit} />}
                 onClick={() => editLimit(limitId)}
               >
                 {limitName(limit)}
@@ -428,6 +431,20 @@ function ProgramCard(props: {
         )}
       </div>
     </Card>
+  )
+}
+
+function LimitAmount(props: { limit: core.bonuses.TBonusLimit; unit: string }) {
+  const { limit, unit } = props
+  if (!limit.spending) return <BonusAmount value={limit.amount} unit={unit} />
+  return (
+    <Amount
+      value={limit.amount}
+      currency="RUB"
+      decimals="ifAny"
+      noShade
+      className="whitespace-nowrap tabular-nums"
+    />
   )
 }
 

@@ -15,12 +15,15 @@ import { useAppCommand } from '@/store'
 import { core } from '@/zerro-core/redux'
 import {
   DialogActions,
+  getLimitKind,
   isPeriodValid,
+  LimitFields,
   MatcherFields,
   PeriodFields,
   ProgramCardSelect,
   RoundingFields,
   splitPlaces,
+  trimPeriod,
 } from './fields'
 
 type TRate = core.bonuses.TBonusRate
@@ -47,6 +50,21 @@ export function RuleDialog(props: {
     )
   )
 
+  // Limits of one card or of some days stay in a dialog of their own.
+  const [[limitId, storedLimit]] = useState(
+    () =>
+      Object.entries(terms[month]?.limits ?? {}).find(([, item]) => {
+        const { program, category, account, from, to } = trimPeriod(month, item)
+        return (
+          program === programId &&
+          category === ruleId &&
+          !account &&
+          !from &&
+          !to
+        )
+      }) ?? ([uuid(), undefined] as const)
+  )
+
   const [name, setName] = useState(stored?.name ?? '')
   const [mccText, setMccText] = useState(
     core.bonuses.formatMccRanges(stored?.mcc ?? [])
@@ -57,6 +75,10 @@ export function RuleDialog(props: {
   const [rates, setRates] = useState<Record<string, TRate>>(() =>
     !props.ruleId ? { [uuid()]: newRate() } : storedRates
   )
+  const [limit, setLimit] = useState(() => ({
+    kind: getLimitKind(storedLimit),
+    amount: storedLimit?.amount ?? 0,
+  }))
   if (!program) return null
 
   function newRate(): TRate {
@@ -80,9 +102,20 @@ export function RuleDialog(props: {
     !!name.trim() &&
     !duplicate &&
     (!rounding || rounding.step > 0) &&
+    (limit.kind === 'none' || limit.amount > 0) &&
     Object.values(rates).every(
       rate => rate.rate <= 1 && isPeriodValid(month, rate)
     )
+
+  const getLimit = (): core.bonuses.TBonusLimit | null =>
+    limit.kind === 'none'
+      ? null
+      : {
+          program: programId,
+          category: ruleId,
+          amount: limit.amount,
+          ...(limit.kind === 'spending' && { spending: true }),
+        }
 
   const finish = (intents: core.bonuses.TBonusIntent[]) => {
     if (patchRules(intents).status !== 'blocked') answer()
@@ -112,6 +145,9 @@ export function RuleDialog(props: {
           ...Object.fromEntries(removed.map(id => [id, null])),
           ...rates,
         },
+        ...((storedLimit || limit.kind !== 'none') && {
+          limits: { [limitId]: getLimit() },
+        }),
       },
     ])
   }
@@ -228,6 +264,12 @@ export function RuleDialog(props: {
         >
           {t('addRate')}
         </Button>
+        <LimitFields
+          canBeNone
+          unit={program.unit}
+          {...limit}
+          onChange={(kind, amount) => setLimit({ kind, amount })}
+        />
         <SwitchField
           label={t('ownRounding')}
           checked={!!rounding}

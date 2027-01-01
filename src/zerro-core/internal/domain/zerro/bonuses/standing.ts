@@ -34,9 +34,13 @@ const fields = {
   threshold: 'standingThreshold',
 } as const
 
-/** A limit without a category, a card or dates covers the whole program. */
-export const isOverallLimit = ({ category, account, from, to }: TBonusLimit) =>
-  !category && !account && !from && !to
+/** A bonus limit without a category, a card or dates covers the whole program. */
+export const isOverallLimit = (limit: TBonusLimit) =>
+  !limit.spending &&
+  !limit.category &&
+  !limit.account &&
+  !limit.from &&
+  !limit.to
 
 const getOverallLimits = (terms: TBonusTerms | undefined, programId: string) =>
   Object.entries(terms?.limits ?? {}).filter(

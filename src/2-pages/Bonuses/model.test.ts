@@ -117,7 +117,12 @@ describe('getTightestLimit', () => {
       remaining: 500,
       ...patch,
     }) as core.bonuses.TBonusPlan['limits'][number]
-  const quote = { programId: 'bank', account: 'card', categoryId: 'cafe' }
+  const quote = {
+    programId: 'bank',
+    account: 'card',
+    categoryId: 'cafe',
+    rate: 0.05,
+  }
   const find = (limits: ReturnType<typeof limit>[]) =>
     getTightestLimit(limits, quote, '2026-12-24')?.id
 
@@ -132,6 +137,13 @@ describe('getTightestLimit', () => {
         limit({ id: 'other month', month: '2026-11', remaining: 1 }),
       ])
     ).toBe('cafe')
+  })
+
+  it('compares a limit on purchases by the bonuses it leaves', () => {
+    const spending = (remaining: number) =>
+      limit({ id: 'spending', spending: true, remaining })
+    expect(find([limit({ id: 'overall' }), spending(9000)])).toBe('spending')
+    expect(find([limit({ id: 'overall' }), spending(11000)])).toBe('overall')
   })
 
   it('finds nothing without limits', () => {
