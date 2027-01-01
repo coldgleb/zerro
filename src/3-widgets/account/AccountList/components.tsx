@@ -1,9 +1,16 @@
 import type { FC } from 'react'
 import { cn } from '@/6-shared/ui/shadcn/utils'
-import type { core } from '@/zerro-core/redux'
+import { core } from '@/zerro-core/redux'
+import type { TFxAmount } from '@/6-shared/types'
+import { toISOMonth } from '@/6-shared/helpers/date'
+import { DisplayAmount } from '@/3-widgets/DisplayAmount'
 
 import type { ComponentPropsWithoutRef } from 'react'
-import { ListRowButton, type ListRowSize } from '@/6-shared/ui/kit/ListRow'
+import {
+  ListRowButton,
+  ListRowHeader,
+  type ListRowSize,
+} from '@/6-shared/ui/kit/ListRow'
 import { TextFade } from '@/6-shared/ui/kit/TextFade'
 import { Amount } from '@/6-shared/ui/Amount'
 import { Tooltip } from '@/6-shared/ui/kit/Tooltip'
@@ -63,5 +70,31 @@ export const Account: FC<
         {account.title}
       </TextFade>
     </ListRowButton>
+  )
+}
+
+export const BankSubheader: FC<{
+  name: string
+  amount: TFxAmount
+  size?: ListRowSize
+}> = ({ name, amount, size = 'sm' }) => {
+  const month = toISOMonth(new Date())
+  const toDisplay = core.currency.useToDisplay(month)
+  return (
+    <ListRowHeader size={size} className="flex pt-3 pb-1">
+      <TextFade className="grow" title={name}>
+        {name}
+      </TextFade>
+      <DisplayAmount
+        className={cn(
+          'ml-4 shrink-0 whitespace-nowrap',
+          toDisplay(amount) < 0 && 'text-ui-error'
+        )}
+        month={month}
+        value={amount}
+        decimals="ifOnly"
+        noShade
+      />
+    </ListRowHeader>
   )
 }

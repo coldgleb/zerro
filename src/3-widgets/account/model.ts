@@ -18,19 +18,47 @@ export type AccountChoicesOptions = {
 }
 
 type TBankAccount = Pick<TAccount, 'title' | 'type' | 'company'>
+type TBankTitles = Record<number, { title: string } | undefined>
+
+function bankTitle(
+  { type, company }: Pick<TAccount, 'type' | 'company'>,
+  companies: TBankTitles
+) {
+  return type === AccountType.Cash || company == null
+    ? undefined
+    : companies[company]?.title || undefined
+}
+
+/** Groups accounts under bank names in alphabetical order, keeping the order
+ * of accounts within a bank. Cash and bankless accounts form the last group. */
+export function groupByBank<T extends Pick<TAccount, 'type' | 'company'>>(
+  accounts: readonly T[],
+  companies: TBankTitles
+): { bank?: string; accounts: T[] }[] {
+  const groups = new Map<string | undefined, T[]>()
+  for (const account of accounts) {
+    const bank = bankTitle(account, companies)
+    const group = groups.get(bank)
+    if (group) group.push(account)
+    else groups.set(bank, [account])
+  }
+  return [...groups]
+    .map(([bank, accounts]) => ({ bank, accounts }))
+    .sort(
+      (a, b) =>
+        Number(!a.bank) - Number(!b.bank) ||
+        (a.bank ?? '').localeCompare(b.bank ?? '')
+    )
+}
 
 /** Orders accounts by bank, then by title. Cash and bankless accounts go last. */
 export function sortByBank<T extends TBankAccount>(
   accounts: readonly T[],
-  companies: Record<number, { title: string } | undefined>
+  companies: TBankTitles
 ): T[] {
-  const bankOf = ({ type, company }: T) =>
-    type === AccountType.Cash || company == null
-      ? undefined
-      : companies[company]?.title
   return [...accounts].sort((a, b) => {
-    const left = bankOf(a)
-    const right = bankOf(b)
+    const left = bankTitle(a, companies)
+    const right = bankTitle(b, companies)
     return (
       Number(!left) - Number(!right) ||
       (left ?? '').localeCompare(right ?? '') ||

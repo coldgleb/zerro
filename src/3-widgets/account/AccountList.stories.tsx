@@ -87,6 +87,17 @@ export const AccountListWithDebtors: Story = {
       <DebtorList />
     </div>
   ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const [bank] = await canvas.findAllByRole('group', { name: /^HSBC/ })
+    expect(
+      within(bank).getAllByRole('button', { name: /HSBC/ }).length
+    ).toBeGreaterThan(0)
+    const names = canvas
+      .getAllByRole('group')
+      .map(group => group.getAttribute('aria-label'))
+    expect(names).toContain('No bank')
+  },
 }
 
 export const NarrowViewport: Story = {
