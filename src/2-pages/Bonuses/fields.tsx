@@ -10,6 +10,7 @@ import { MultiSelect } from '@/6-shared/ui/kit/MultiSelect'
 import { Select } from '@/6-shared/ui/kit/Select'
 import { Textarea } from '@/6-shared/ui/kit/Textarea'
 import { useAccountOptions } from '@/3-widgets/account/useAccountOptions'
+import { getUnitLabel } from '@/3-widgets/bonus/unitLabel'
 import { core } from '@/zerro-core/redux'
 
 type TRounding = core.bonuses.TBonusRounding
@@ -188,6 +189,52 @@ export const trimPeriod = <T extends { from?: string; to?: string }>(
     ...(from && from !== whole.from && { from }),
     ...(to && to !== whole.to && { to }),
   }
+}
+
+const limitKinds = ['none', 'spending', 'bonus'] as const
+export type TLimitKind = (typeof limitKinds)[number]
+
+export const getLimitKind = (
+  limit: core.bonuses.TBonusLimit | undefined
+): TLimitKind => (!limit ? 'none' : limit.spending ? 'spending' : 'bonus')
+
+/** What a limit counts, purchases or bonuses, and its amount. */
+export function LimitFields(props: {
+  unit: string
+  kind: TLimitKind
+  amount: number
+  canBeNone?: boolean
+  onChange: (kind: TLimitKind, amount: number) => void
+}) {
+  const { unit, kind, amount, canBeNone, onChange } = props
+  const { t } = useTranslation('bonuses')
+  return (
+    <>
+      <Select
+        required
+        label={t('limit')}
+        labelMode="floating"
+        value={kind}
+        items={limitKinds
+          .filter(item => canBeNone || item !== 'none')
+          .map(item => ({ value: item, label: t(`limitKind_${item}`) }))}
+        // Points and rubles are not comparable, so the amount starts over.
+        onChange={next => next !== kind && onChange(next, 0)}
+      />
+      {kind !== 'none' && (
+        <AmountInput
+          label={
+            kind === 'spending'
+              ? t('spendingLimitAmount')
+              : t('limitAmount', { unit: getUnitLabel(unit) })
+          }
+          labelMode="floating"
+          value={amount}
+          onChange={value => onChange(kind, value)}
+        />
+      )}
+    </>
+  )
 }
 
 /** Empty dates mean the whole month. */

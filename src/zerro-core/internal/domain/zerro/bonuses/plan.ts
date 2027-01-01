@@ -120,6 +120,7 @@ export type TBonusItem = TBonusEvaluation & {
 export type TBonusLimitState = TBonusLimit & {
   id: string
   month: TISOMonth
+  /** In the same units as the amount. */
   remaining: number
 }
 
@@ -243,9 +244,12 @@ function evaluatePurchase(
   if (!found) return { reason: 'noCategory', value: 0 }
 
   const [categoryId, rate] = found
-  const rounding = program.categories[categoryId].rounding ?? program.rounding
+  const rounding = getRounding(program, categoryId)
   return { reason, categoryId, rate, value: applyRate(spent, rate, rounding) }
 }
+
+const getRounding = (program: TBonusProgram, categoryId: string) =>
+  program.categories[categoryId]?.rounding ?? program.rounding
 
 /** Purchases with an MCC count toward the threshold unless they are excepted.
  * The rate does not matter, so months without rates are read too. */
@@ -328,7 +332,7 @@ export function buildBonusPlan(stored: TBonusPlanInput): TBonusPlan {
       a.created - b.created ||
       a.id.localeCompare(b.id)
   )
-  const limits = applyLimits(items, terms)
+  const limits = applyLimits(items, programs, terms)
 
   const linked = new Set(entries.flatMap(entry => entry.posting?.id ?? []))
   const loose = findLooseIncome(transactions, programs, linked)
@@ -714,9 +718,11 @@ function collectBurns(
   })
 }
 
-/** Manual amounts use up a limit first. The rest go in purchase order. */
+/** Manual amounts use up a bonus limit first. The rest go in purchase order,
+ * and so do all purchases that use up a limit on purchases. */
 function applyLimits(
   items: TBonusItem[],
+  programs: Record<string, TBonusProgram>,
   terms: ByMonth<TBonusTerms>
 ): TBonusLimitState[] {
   const limits = Object.entries(terms).flatMap(([month, { limits }]) =>
@@ -729,20 +735,31 @@ function applyLimits(
   )
   const limited = items.filter(item => !item.skipLimit)
   const spend = (item: TBonusItem, amount: number) =>
-    getMatchingLimits(limits, item).forEach(limit => {
-      limit.remaining = roundBonus(limit.remaining - amount)
-    })
+    getMatchingLimits(limits, item)
+      .filter(limit => !limit.spending)
+      .forEach(limit => {
+        limit.remaining = roundBonus(limit.remaining - amount)
+      })
 
   limited
     .filter(item => item.override !== undefined)
     .forEach(item => spend(item, item.override!))
-  limited
-    .filter(item => item.override === undefined && item.value !== undefined)
-    .forEach(item => {
-      item.amount = capByLimits(item.value!, getMatchingLimits(limits, item))
-      item.cut = roundBonus(item.value! - item.amount)
+  limited.forEach(item => {
+    const matching = getMatchingLimits(limits, item)
+    if (item.override === undefined && item.value !== undefined) {
+      const program = programs[item.programId]
+      item.amount = capByLimits(item, item.spent, program, matching)
+      item.cut = roundBonus(item.value - item.amount)
       spend(item, item.amount)
-    })
+    }
+    // A purchase that was denied a bonus by hand leaves room for others.
+    if (!item.rate || item.override === 0) return
+    matching
+      .filter(limit => limit.spending)
+      .forEach(limit => {
+        limit.remaining = roundBonus(limit.remaining - item.spent)
+      })
+  })
   return limits
 }
 
@@ -763,10 +780,20 @@ function getMatchingLimits<T extends TBonusLimitState>(
   )
 }
 
-function capByLimits(value: number, limits: TBonusLimitState[]) {
-  return roundBonus(
-    Math.max(0, Math.min(value, ...limits.map(limit => limit.remaining)))
-  )
+/** A limit on purchases leaves the bonus of the part that fits in it. */
+function capByLimits(
+  { value = 0, rate, categoryId }: Omit<TBonusEvaluation, 'reason'>,
+  spent: number,
+  program: TBonusProgram,
+  limits: TBonusLimitState[]
+) {
+  const getRoom = (limit: TBonusLimitState) => {
+    if (!limit.spending) return limit.remaining
+    if (!rate || !categoryId || limit.remaining >= spent) return value
+    if (limit.remaining <= 0) return 0
+    return applyRate(limit.remaining, rate, getRounding(program, categoryId))
+  }
+  return roundBonus(Math.max(0, Math.min(value, ...limits.map(getRoom))))
 }
 
 const incomeKey = (account: string | null, date: string, amount: number) =>
@@ -995,7 +1022,9 @@ export function quoteBonuses(
         })
         const value = evaluation.value ?? 0
         const amount = capByLimits(
-          value,
+          evaluation,
+          purchase.spent,
+          program,
           getMatchingLimits(plan.limits, {
             programId,
             account,

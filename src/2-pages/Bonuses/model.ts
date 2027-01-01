@@ -235,9 +235,15 @@ export function getFrequentPlaces(
 /** The limit that the next purchase with this card meets first. */
 export function getTightestLimit(
   limits: core.bonuses.TBonusPlan['limits'],
-  quote: Pick<core.bonuses.TBonusQuote, 'programId' | 'account' | 'categoryId'>,
+  quote: Pick<
+    core.bonuses.TBonusQuote,
+    'programId' | 'account' | 'categoryId' | 'rate'
+  >,
   date: string
 ) {
+  // Rubles of purchases compare with bonuses by what they would earn.
+  const getRest = ({ spending, remaining }: (typeof limits)[number]) =>
+    spending ? remaining * (quote.rate ?? 0) : remaining
   return limits
     .filter(
       limit =>
@@ -248,6 +254,6 @@ export function getTightestLimit(
         (!limit.from || limit.from <= date) &&
         (!limit.to || limit.to >= date)
     )
-    .sort((a, b) => a.remaining - b.remaining)
+    .sort((a, b) => getRest(a) - getRest(b))
     .at(0)
 }

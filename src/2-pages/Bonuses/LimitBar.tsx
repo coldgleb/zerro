@@ -22,7 +22,7 @@ export function LimitBar({ limit }: { limit: TPlan['limits'][number] }) {
       <FittingRow
         label={shortName(limit)}
         title={limitName(limit)}
-        values={leftOf(left, limit.amount)}
+        values={leftOf(left, limit.amount, limit.spending && '₽')}
         valueClassName={cn(
           color === 'warning' && 'text-ui-primary',
           color === 'error' && 'text-ui-error'

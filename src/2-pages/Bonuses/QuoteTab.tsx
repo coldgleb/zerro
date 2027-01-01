@@ -209,7 +209,7 @@ function BestCard({ quote }: { quote: core.bonuses.TBonusQuote }) {
           <div>
             {t('beforeLimit', {
               left: Math.max(0, limit.remaining).toLocaleString('ru-RU'),
-              amount: limit.amount.toLocaleString('ru-RU'),
+              amount: `${limit.amount.toLocaleString('ru-RU')}${limit.spending ? '\u00a0₽' : ''}`,
             })}
           </div>
         )}

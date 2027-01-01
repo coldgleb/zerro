@@ -453,6 +453,36 @@ export const AddLimit: Story = {
   },
 }
 
+export const CategorySpendingLimit: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await openBankRules(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /^Cafes/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await expect(dialog.getByLabelText(/^Bonus limit/)).toHaveValue('50')
+    await userEvent.click(dialog.getByLabelText(/^Limit/))
+    await userEvent.click(
+      await screen.findByRole('option', { name: 'On purchases' })
+    )
+    // Points do not turn into rubles, so the amount is asked again.
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.type(dialog.getByLabelText(/^Purchase limit/), '600')
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    await expect(
+      await canvas.findByRole('button', { name: /^Purchase limit.*600/ })
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('button', { name: /^Limit.*50 points$/ })
+    ).not.toBeInTheDocument()
+    // The month earns 10% of the first 600 rubles.
+    await openTab(canvasElement, /^Month/)
+    await expect(
+      canvas.getByRole('button', { name: /^Cafe.*Cut by limit/ })
+    ).toHaveTextContent('60 points')
+    await expect(canvas.getByText(/^0 of 600.₽ left$/)).toBeVisible()
+  },
+}
+
 const openOverallLimit = async (canvasElement: HTMLElement) => {
   await chooseAction(canvasElement, 'Actions: Bank', /^Overall limit$/)
   return within(await screen.findByRole('dialog'))
